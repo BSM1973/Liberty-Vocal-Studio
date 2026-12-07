@@ -35,9 +35,9 @@ public:
   std::array<float,8> target{};for(size_t i=0;i<8;++i)target[i]=raw(ids[i]);using liberty::dsp::mapped;
   target[1]=mapped(target[1],raw("macro_body"),5,-12,12);target[2]=mapped(target[2],raw("macro_clarity"),-5,-12,12);target[4]=mapped(target[4],raw("macro_presence"),5,-12,12);target[6]=mapped(target[6],raw("macro_air"),5,-12,12);
   bool enabled=raw("eq_enabled")>.5f;auto dbY=[&](float d){return top+(bottom-top)*jlimit(0.f,1.f,(24.f-d)/54.f);};Path response;for(int i=0;i<=200;++i){float hz=20.f*std::pow(1000.f,float(i)/200.f),y=dbY(liberty::dsp::eqTargetDb(target,rate,hz,enabled));if(i==0)response.startNewSubPath(px(hz),y);else response.lineTo(px(hz),y);}g.setColour(Colour(0xffb58af6));g.strokePath(response,PathStrokeType(2.f));
-  for(int i=0;i<8;++i){float x=px(i==0?target[0]:i==7?target[7]:freq[(size_t)i])[(size_t)i]);g.setColour(Colour(colors[(size_t)i]).withAlpha(i==band?1.f:.55f));float y=dbY(liberty::dsp::eqTargetDb(target,rate,i==0?target[0]:i==7?target[7]:freq[(size_t)i],enabled));g.drawEllipse(x-12,y-12,24,24,2);label(g,String(i+1),{x-12,y-12,24,24},13,colors[(size_t)i],true,Justification::centred);}
+  for(int i=0;i<8;++i){float x=px(i==0?target[0]:i==7?target[7]:freq[(size_t)i]);g.setColour(Colour(colors[(size_t)i]).withAlpha(i==band?1.f:.55f));float y=dbY(liberty::dsp::eqTargetDb(target,rate,i==0?target[0]:i==7?target[7]:freq[(size_t)i],enabled));g.drawEllipse(x-12,y-12,24,24,2);label(g,String(i+1),{x-12,y-12,24,24},13,colors[(size_t)i],true,Justification::centred);}
   for(int i=0;i<8;++i){float x=7+180.f*i;panel(g,{x,495,172,55},i==band?0xff322b30:0xff191b29,7);label(g,names[(size_t)i],{x+8,498,156,25},15,colors[(size_t)i],true);label(g,(i==0||i==7?String(target[(size_t)i],0)+" Hz":String(raw(ids[(size_t)i]),1)+" dB"),{x+8,522,156,23},14,0xffaaa7bd);}
-  label(g,"Selected band: "+String(names[(size_t)band])+" / Edit base parameter",{22,565,1000,34},17,0xffeeeaf8,true);
+  label(g,"Selected band: "+String(names[(size_t)band])+" / Edit base parameter",{22,565,700,34},17,0xffeeeaf8,true);
   label(g,"Violet: target EQ response including macros. Cyan: output spectrum (-90 to 0 dBFS).",{22,605,1370,32},16,0xffaaa7bd);
  }
 };
