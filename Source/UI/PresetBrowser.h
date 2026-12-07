@@ -16,11 +16,10 @@ public:
   label(g,"SOUND LIBRARY / 0 FACTORY CHAINS",{0,0,1000,25},14,0xffb5b1c6,true);
   label(g,"All factory chains",{0,26,1000,42},34,0xffeeeaf8,true);
   panel(g,{0,73,272,585}); panel(g,{288,73,765,585}); panel(g,{1069,73,375,585},0xff20212e);
-  label(g,"Factory   Starred   Recent   User",{15,91,244,42},17,0xffb5b1c6,true);
+  panel(g,{12,85,248,44},0xff11131e,8);panel(g,{16,90,62,34},0xff282b3c,5);label(g,"Factory",{20,91,58,32},16,0xffeeeaf8,true);label(g,"Starred   Recent   User",{82,91,173,32},16,0xffb5b1c6);
   label(g,"BROWSE BY GENRE",{15,143,242,25},14,0xffb5b1c6,true);
   panel(g,{12,172,248,35},0xff282b3c,5); label(g,"All Genres                         0",{22,174,230,31},16);
-  label(g,"Vocal type       Vocal role         Character          Intensity",{302,145,735,32},15,0xffaaa7bd);
-  label(g,"Filters unavailable until factory library is installed",{302,177,735,30},15,0xffaaa7bd);
+  const char* filters[]={"Vocal type","Vocal role","Character","Intensity"};for(int i=0;i<4;++i){const float x=302.f+185.f*i;label(g,filters[i],{x,142,178,22},15,0xffaaa7bd,true);panel(g,{x,166,178,28},0xff1b1b2b,5);label(g,"Unavailable",{x+8,167,160,26},14,0xff8c899e);}
   panel(g,{288,207,765,38},0xff1c1d2b,0); label(g,"0 CHAINS / 0",{303,210,700,31},14,0xffb5b1c6,true);
   label(g,search.getText().isEmpty()?"No factory chains installed.":"No chains match this search.",{308,270,710,35},19,0xffeeeaf8,true);
   label(g,"Factory bank will be implemented in a later DSP phase.",{308,310,710,32},16,0xffaaa7bd);
