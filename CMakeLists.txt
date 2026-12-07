@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(LibertyVocalStudio VERSION 0.2.4 LANGUAGES C CXX)
+project(LibertyVocalStudio VERSION 0.2.10 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 include(FetchContent)
@@ -42,3 +42,7 @@ add_test(NAME NativeCapture COMMAND NativeCapture "${CMAKE_BINARY_DIR}/native-ca
 add_executable(DspKernelTest Tests/compressorTest.cpp)
 target_include_directories(DspKernelTest PRIVATE Source)
 add_test(NAME DspKernelTest COMMAND DspKernelTest)
+
+add_executable(CharacterTest Tests/CharacterTest.cpp)
+target_include_directories(CharacterTest PRIVATE Source)
+add_test(NAME CharacterTest COMMAND CharacterTest)

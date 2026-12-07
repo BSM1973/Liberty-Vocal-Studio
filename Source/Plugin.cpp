@@ -17,7 +17,7 @@ public:
  AudioProcessorValueTreeState state{*this,nullptr,"VocalStudio",makeLayout()};
  std::atomic<float> inputPeak{0}, outputPeak{0};
  VocalProcessor(): AudioProcessor(BusesProperties().withInput("Input",AudioChannelSet::stereo(),true).withOutput("Output",AudioChannelSet::stereo(),true)) {
-  inParam=state.getRawParameterValue("input"); outParam=state.getRawParameterValue("output"); enabled=state.getRawParameterValue("compressor_enabled"); dspParams[0]=state.getRawParameterValue("compressor_threshold"); dspParams[1]=state.getRawParameterValue("compressor_ratio"); dspParams[2]=state.getRawParameterValue("compressor_attack"); dspParams[3]=state.getRawParameterValue("compressor_release"); dspParams[4]=state.getRawParameterValue("compressor_makeup"); dspParams[5]=state.getRawParameterValue("compressor_knee"); setLatencySamples(0);
+  inParam=state.getRawParameterValue("input"); outParam=state.getRawParameterValue("output"); enabled=state.getRawParameterValue("compressor_enabled"); model=state.getRawParameterValue("compressor_model"); dspParams[0]=state.getRawParameterValue("compressor_threshold"); dspParams[1]=state.getRawParameterValue("compressor_ratio"); dspParams[2]=state.getRawParameterValue("compressor_attack"); dspParams[3]=state.getRawParameterValue("compressor_release"); dspParams[4]=state.getRawParameterValue("compressor_makeup"); dspParams[5]=state.getRawParameterValue("compressor_knee"); setLatencySamples(0);
  }
  static AudioProcessorValueTreeState::ParameterLayout makeLayout() {
   AudioProcessorValueTreeState::ParameterLayout p;
@@ -30,6 +30,7 @@ public:
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"compressor_release",1},"compressor Release ms",NormalisableRange<float>{5.0f,500.0f,1.0f},80.0f));
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"compressor_makeup",1},"compressor Makeup dB",NormalisableRange<float>{-12.0f,18.0f,0.1f},0.0f));
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"compressor_knee",1},"compressor Knee dB",NormalisableRange<float>{0.0f,18.0f,0.1f},6.0f));
+  p.add(std::make_unique<AudioParameterChoice>(ParameterID{"compressor_model",1},"Compressor Character",StringArray{"Clean Digital","Optical character","FET character","VCA character","Tube character","Modern Vocal"},0));
   return p;
  }
  const String getName() const override { return "LIBERTY VOCAL STUDIO"; }
@@ -59,7 +60,7 @@ public:
   for(int c=getTotalNumInputChannels();c<b.getNumChannels();++c) b.clear(c,0,b.getNumSamples());
   inGain.setTargetValue(liberty::dbToGain(inParam->load()));
   outGain.setTargetValue(liberty::dbToGain(outParam->load()));
-  std::array<float,6> values{};for(size_t k=0;k<values.size();++k)values[k]=dspParams[k]->load(std::memory_order_relaxed);kernel.configure(values.data());wet.setTargetValue(enabled->load(std::memory_order_relaxed));
+  std::array<float,6> values{};for(size_t k=0;k<values.size();++k)values[k]=dspParams[k]->load(std::memory_order_relaxed);kernel.setModel(int(model->load(std::memory_order_relaxed)));kernel.configure(values.data());wet.setTargetValue(enabled->load(std::memory_order_relaxed));
   float ip=0.f,op=0.f;
   for(int i=0;i<b.getNumSamples();++i) {
    const float a=inGain.getNextValue(), z=outGain.getNextValue();
@@ -77,7 +78,7 @@ private:
  std::atomic<float>* inParam=nullptr; std::atomic<float>* outParam=nullptr;
  SmoothedValue<float> inGain,outGain,wet;
  liberty::dsp::Kernel kernel;
- std::atomic<float>* enabled=nullptr;
+ std::atomic<float>* enabled=nullptr;std::atomic<float>* model=nullptr;
  std::array<std::atomic<float>*,6> dspParams{};
 };
 

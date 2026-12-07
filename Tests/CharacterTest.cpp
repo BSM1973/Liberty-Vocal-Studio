@@ -1,0 +1,3 @@
+#include "DSP/compressor.h"
+using namespace liberty::dsp;
+int main(){const float params[]={-20,4,5,80,0,6};for(double sr:{44100.,48000.,96000.,192000.}){double sums[6]{};for(int m=0;m<6;++m){Kernel k;k.prepare(sr);k.setModel(m);k.configure(params);for(int i=0;i<int(sr*.25);++i){float x[2]{.7f*float(std::sin(i*6.28318530718*997/sr)),0};x[1]=x[0];k.process(x,2);if(!std::isfinite(x[0])||std::abs(x[0]-x[1])>1e-6f)return 1;sums[m]+=x[0]*x[0];}}for(int m=1;m<6;++m)if(std::abs(sums[m]-sums[0])<1e-4)return 2;}return 0;}
