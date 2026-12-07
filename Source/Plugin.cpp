@@ -1,5 +1,12 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Gain.h"
+#include "UI/Layout.h"
+#include "UI/RotaryLook.h"
+#include "UI/SettingsPage.h"
+#include "UI/PresetBrowser.h"
+#include "UI/RackPage.h"
+#include "UI/EqPage.h"
+#include "UI/SpacePage.h"
 #include <atomic>
 #include <algorithm>
 using namespace juce;
@@ -71,13 +78,26 @@ public:
   setup(input,Colour(0xff70d9f0)); setup(output,Colour(0xfff69ac6)); addAndMakeVisible(input); addAndMakeVisible(output);
   a=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(p.state,"input",input);
   b=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(p.state,"output",output);
-  setResizable(true,true); setResizeLimits(850,560,1800,1200); setSize(1100,740); startTimerHz(30);
+  input.setLookAndFeel(&rotary);output.setLookAndFeel(&rotary);
+  const char* names[]={"Home","Presets","FX Rack","Vocal EQ","Space & Width","Settings"};
+  for(int i=0;i<6;++i){auto& tab=nav[(size_t)i];tab.setButtonText(names[i]);style(tab);tab.onClick=[this,i]{setPage(i);};addAndMakeVisible(tab);}
+  easy.setButtonText("Easy");pro.setButtonText("Pro");style(easy);style(pro);addAndMakeVisible(easy);addAndMakeVisible(pro);
+  easy.onClick=[this]{setMode(false);};pro.onClick=[this]{setMode(true);};
+  addChildComponent(presets);addChildComponent(rack);addChildComponent(eq);addChildComponent(space);addChildComponent(settings);
+  settings.onSize=[this](int w){setSize(w,liberty::ui::heightFor(w));};
+  settings.onReset=[this]{resetGains();};
+  setResizable(true,true);setResizeLimits(900,liberty::ui::heightFor(900),1800,liberty::ui::heightFor(1800));if(auto* c=getConstrainer())c->setFixedAspectRatio(1504.0/1011.0);setSize(1200,liberty::ui::heightFor(1200));setMode(false);startTimerHz(30);
  }
+ ~VocalEditor() override {input.setLookAndFeel(nullptr);output.setLookAndFeel(nullptr);}
  void resized() override {
   auto s=getLocalBounds().toFloat();
   const float sx=s.getWidth()/1504.f, sy=s.getHeight()/1011.f;
-  input.setBounds(Rectangle<float>{1140*sx,575*sy,125*sx,105*sy}.toNearestInt());
-  output.setBounds(Rectangle<float>{1296*sx,575*sy,125*sx,105*sy}.toNearestInt());
+  auto bounds=[&](liberty::ui::Bounds b){return Rectangle<float>{b.x*sx,b.y*sy,b.w*sx,b.h*sy}.toNearestInt();};
+  input.setBounds(bounds(liberty::ui::inputKnob));output.setBounds(bounds(liberty::ui::outputKnob));
+  for(size_t i=0;i<nav.size();++i)nav[i].setBounds(bounds(liberty::ui::tabs[i]));
+  easy.setBounds(bounds({1276,30,62,38}));pro.setBounds(bounds({1342,30,58,38}));
+  for(Component* p:pages())p->setBounds(bounds(liberty::ui::body));
+  settings.selectWidth(getWidth());
  }
  void paint(Graphics& real) override {
   real.saveState(); real.addTransform(AffineTransform::scale(getWidth()/1504.f,getHeight()/1011.f)); auto& g=real;
@@ -85,14 +105,19 @@ public:
   panel(g,{0,0,1504,99},0xff1b192a,0);
   text(g,"LIBERTY MUSIC SOFTWARE",{106,17,700,25},14,0xffb7b2c9,true);
   text(g,"LIBERTY VOCAL STUDIO",{106,40,850,42},34,0xfff2ecff,true);
-  text(g,"PROJECT FOUNDATION  /  v0.1.0",{1060,25,400,40},15,0xffb7b2c9,true);
+  Path logo; for(int i=0;i<6;++i){float a=MathConstants<float>::pi/3.f*i-MathConstants<float>::halfPi;float x=58+28*std::cos(a),y=50+28*std::sin(a);if(i==0)logo.startNewSubPath(x,y);else logo.lineTo(x,y);}logo.closeSubPath();g.setColour(Colour(0xffb58af6));g.strokePath(logo,PathStrokeType(2.f));Path wave;wave.startNewSubPath(40,55);wave.lineTo(47,55);wave.lineTo(52,39);wave.lineTo(59,64);wave.lineTo(65,35);wave.lineTo(70,55);wave.lineTo(76,55);g.strokePath(wave,PathStrokeType(2.f));
+  text(g,"ONE PLUGIN / 200 VOCAL CHAINS TARGET",{950,25,318,40},14,0xffb7b2c9,true);
   panel(g,{0,100,1504,66},0xff171724,0);
-  text(g,"Home",{50,111,150,45},20,0xfff3efff,true);
-  g.setColour(Colour(0xffb68aff)); g.fillRect(40,162,100,3);
+  text(g,"VOCAL MULTI-EFFECTS",{1235,111,240,45},15,0xff82e8c5,true);
+  auto tab=liberty::ui::tabs[(size_t)currentPage];g.setColour(Colour(0xffb68aff));g.fillRect(tab.x+10,162,tab.w-20,3);
   panel(g,{26,182,1444,85},0xff232238,14);
   text(g,"STARTING POINT",{50,194,780,20},13,0xffb58af6,true);
   text(g,"Studio Starting Point",{50,216,800,37},25,0xfff3efff,true);
-  text(g,"RECORD  /  CORE LATENCY: 0 SAMPLES",{1070,202,380,45},15,0xff82e8c5,true);
+  text(g,"PROCESSING MODE",{1085,191,230,25},13,0xffb7b2c9,true);
+  text(g,"Record / Studio pending",{1085,219,230,27},16,0xff82e8c5,true);
+  text(g,"REPORTED LATENCY",{1322,191,142,24},12,0xffb7b2c9,true);
+  text(g,String(proc.getLatencySamples())+" samples",{1322,219,142,27},17,0xff82e8c5,true);
+  if(currentPage==0){
   panel(g,{26,281,1048,662},0xff1a1b2a,15);
   text(g,"01   PERFORMANCE SURFACE",{48,299,970,22},14,0xffb8b3cb,true);
   text(g,"Vocal Macros",{48,321,980,42},30,0xfff2effa,true);
@@ -101,8 +126,15 @@ public:
   for(int i=0;i<8;++i) {
    const float x=48.f+253.f*(i%4), y=370.f+278.f*(i/4);
    panel(g,{x,y,242,263},0xff1d1e30,12);
-   centered(g,names[i],{x,y+90,242,35},19,colors[i]);
-   centered(g,"DSP pending",{x,y+128,242,26},15,0xffaaa7bd);
+   const char* description[]={"Fullness & warmth","Definition & focus","Front-of-mix energy","Level & punch","Harmonic character","High-frequency detail","Stereo layers","Wet returns"};
+   const float cx=x+121,cy=y+86,r=46;
+   g.setColour(Colour(0xff303245));g.drawEllipse(cx-r,cy-r,2*r,2*r,4);
+   g.setColour(Colour(0xff151625));g.fillEllipse(cx-r+8,cy-r+8,2*r-16,2*r-16);
+   Path arc;arc.addCentredArc(cx,cy,r,r,0.f,3.8f,5.6f,true);
+   g.setColour(Colour(colors[i]).withAlpha(.45f));g.strokePath(arc,PathStrokeType(4.f,PathStrokeType::curved,PathStrokeType::rounded));
+   centered(g,names[i],{x,y+150,242,35},19,colors[i]);
+   centered(g,description[i],{x,y+190,242,24},15,0xffaaa7bd);
+   centered(g,"DSP pending",{x,y+219,242,22},13,0xffaaa7bd);
   }
   panel(g,{1090,281,380,662},0xff191a28,15);
   text(g,"02   SIGNAL MONITOR",{1112,299,340,22},14,0xffb8b3cb,true);
@@ -111,12 +143,28 @@ public:
   meter(g,"Output Peak",proc.outputPeak.load(),460);
   text(g,"INPUT GAIN",{1150,685,140,35},15,0xff70d9f0,true);
   text(g,"OUTPUT GAIN",{1300,685,140,35},15,0xfff69ac6,true);
+  }
   panel(g,{0,958,1504,53},0xff11131e,0);
-  centered(g,"LIBERTY VOCAL STUDIO   /   Foundation build - gain and metering",{0,959,1504,49},15,0xffb8b3cb);
+  text(g,"LIBERTY MUSIC SOFTWARE",{26,959,350,49},14,0xffb8b3cb,true); centered(g,"One Plugin. 200 Vocal Chains. Find Your Sound.",{370,959,764,49},15,0xffb8b3cb); text(g,"VOCAL STUDIO / QA",{1280,959,220,49},14,0xffb8b3cb,true);
   real.restoreState();
  }
 private:
  VocalProcessor& proc;
+ liberty::ui::RotaryLook rotary;
+ std::array<TextButton,6> nav;
+ TextButton easy,pro;
+ liberty::ui::PresetBrowser presets;
+ liberty::ui::RackPage rack;
+ liberty::ui::EqPage eq;
+ liberty::ui::SpacePage space;
+ liberty::ui::SettingsPage settings;
+ int currentPage=0;
+ bool proMode=false;
+ std::array<Component*,5> pages(){return {&presets,&rack,&eq,&space,&settings};}
+ static void style(TextButton& b){b.setColour(TextButton::buttonColourId,Colour(0xff191827));b.setColour(TextButton::buttonOnColourId,Colour(0xff302644));b.setColour(TextButton::textColourOffId,Colour(0xffb7b2c9));b.setColour(TextButton::textColourOnId,Colour(0xfff2ecff));}
+ void setMode(bool enabled){proMode=enabled;easy.setToggleState(!enabled,dontSendNotification);pro.setToggleState(enabled,dontSendNotification);for(size_t i=0;i<nav.size();++i)nav[i].setVisible(enabled||i<2);setPage(currentPage);}
+ void setPage(int selected){currentPage=liberty::ui::pageForMode(selected,proMode);for(size_t i=0;i<nav.size();++i)nav[i].setToggleState(int(i)==currentPage,dontSendNotification);auto p=pages();for(size_t i=0;i<p.size();++i)p[i]->setVisible(currentPage==int(i+1));input.setVisible(currentPage==0);output.setVisible(currentPage==0);repaint();}
+ void resetGains(){for(const char* id:{"input","output"})if(auto* p=proc.state.getParameter(id)){p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(0.f));p->endChangeGesture();}}
  Slider input,output;
  std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment> a,b;
  void timerCallback() override { repaint(); }
