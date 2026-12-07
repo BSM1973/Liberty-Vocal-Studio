@@ -95,6 +95,7 @@ public:
   return in==out && (in==AudioChannelSet::mono() || in==AudioChannelSet::stereo());
  }
  void prepareToPlay(double sr,int) override {
+  controlCountdown=0;controlsInitialised=false;for(auto& bank:controls)for(auto& value:bank)value.reset(sr,.025);
   kernel0.prepare(sr);wet[0].reset(sr,.02);wet[0].setCurrentAndTargetValue(enabled[0]->load());
   kernel1.prepare(sr);wet[1].reset(sr,.02);wet[1].setCurrentAndTargetValue(enabled[1]->load());
   kernel2.prepare(sr);wet[2].reset(sr,.02);wet[2].setCurrentAndTargetValue(enabled[2]->load());
@@ -120,9 +121,14 @@ public:
   using liberty::dsp::mapped;
   p1[1]=mapped(p1[1],m(0),5,-12,12);p1[2]=mapped(p1[2],m(1),-5,-12,12);p1[4]=mapped(p1[4],m(2),5,-12,12);p1[6]=mapped(p1[6],m(5),5,-12,12);
   p3[1]=mapped(p3[1],m(3),3,1,20);p4[0]=mapped(p4[0],m(4),9,0,24);
-  kernel0.configure(p0.data());kernel1.configure(p1.data());kernel2.configure(p2.data());kernel3.configure(p3.data());kernel4.configure(p4.data());
+  auto setTargets=[&](size_t stage,const auto& values){for(size_t j=0;j<values.size();++j){auto& s=controls[stage][j];if(!controlsInitialised)s.setCurrentAndTargetValue(values[j]);else s.setTargetValue(values[j]);}};
+  setTargets(0,p0);setTargets(1,p1);setTargets(2,p2);setTargets(3,p3);setTargets(4,p4);controlsInitialised=true;
   float ip=0.f,op=0.f;
   for(int i=0;i<b.getNumSamples();++i) {
+   if(controlCountdown==0){
+    auto tick=[&](size_t stage,auto& kernel){float v[8]{};for(size_t j=0;j<8;++j)v[j]=controls[stage][j].skip(16);kernel.configure(v);};
+    tick(0,kernel0);tick(1,kernel1);tick(2,kernel2);tick(3,kernel3);tick(4,kernel4);controlCountdown=16;
+   }--controlCountdown;
    const float a=inGain.getNextValue(), z=outGain.getNextValue();
    const int n=std::min(2,b.getNumChannels());float frame[2]{};for(int c=0;c<n;++c){frame[c]=b.getSample(c,i)*a;ip=std::max(ip,std::abs(frame[c]));}
    auto stage=[&](auto& kernel,auto& smooth){float f[2]{frame[0],frame[1]};kernel.process(f,n);const float w=smooth.getNextValue();for(int c=0;c<n;++c)frame[c]+=w*(f[c]-frame[c]);};
@@ -139,6 +145,8 @@ private:
  std::atomic<float>* inParam=nullptr; std::atomic<float>* outParam=nullptr;
  SmoothedValue<float> inGain,outGain;
  std::array<SmoothedValue<float>,5> wet;
+ std::array<std::array<SmoothedValue<float>,8>,5> controls;
+ int controlCountdown=0;bool controlsInitialised=false;
  std::array<std::atomic<float>*,5> enabled{};
  std::array<std::atomic<float>*,6> macroParam{};
  liberty::dsp::gate::Kernel kernel0;std::array<std::atomic<float>*,5> values0{};
