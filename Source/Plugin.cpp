@@ -1,5 +1,6 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Gain.h"
+#include "DSP/deesser.h"
 #include "UI/Layout.h"
 #include "UI/RotaryLook.h"
 #include "UI/SettingsPage.h"
@@ -16,12 +17,17 @@ public:
  AudioProcessorValueTreeState state{*this,nullptr,"VocalStudio",makeLayout()};
  std::atomic<float> inputPeak{0}, outputPeak{0};
  VocalProcessor(): AudioProcessor(BusesProperties().withInput("Input",AudioChannelSet::stereo(),true).withOutput("Output",AudioChannelSet::stereo(),true)) {
-  inParam=state.getRawParameterValue("input"); outParam=state.getRawParameterValue("output"); setLatencySamples(0);
+  inParam=state.getRawParameterValue("input"); outParam=state.getRawParameterValue("output"); enabled=state.getRawParameterValue("deesser_enabled"); dspParams[0]=state.getRawParameterValue("deesser_frequency"); dspParams[1]=state.getRawParameterValue("deesser_threshold"); dspParams[2]=state.getRawParameterValue("deesser_reduction"); dspParams[3]=state.getRawParameterValue("deesser_release"); setLatencySamples(0);
  }
  static AudioProcessorValueTreeState::ParameterLayout makeLayout() {
   AudioProcessorValueTreeState::ParameterLayout p;
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"input",1},"Input Gain",NormalisableRange<float>{-24.f,24.f,.1f},0.f));
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"output",1},"Output Gain",NormalisableRange<float>{-24.f,24.f,.1f},0.f));
+  p.add(std::make_unique<AudioParameterBool>(ParameterID{"deesser_enabled",1},"PROFESSIONAL DE-ESSER QA Enable",false));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"deesser_frequency",1},"deesser Detection Hz",NormalisableRange<float>{2500.0f,12000.0f,50.0f},5500.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"deesser_threshold",1},"deesser Threshold dB",NormalisableRange<float>{-60.0f,0.0f,1.0f},-26.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"deesser_reduction",1},"deesser Max reduction dB",NormalisableRange<float>{0.0f,18.0f,0.1f},9.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"deesser_release",1},"deesser Release ms",NormalisableRange<float>{10.0f,300.0f,1.0f},65.0f));
   return p;
  }
  const String getName() const override { return "LIBERTY VOCAL STUDIO"; }
@@ -39,6 +45,7 @@ public:
   return in==out && (in==AudioChannelSet::mono() || in==AudioChannelSet::stereo());
  }
  void prepareToPlay(double sr,int) override {
+  kernel.prepare(sr);wet.reset(sr,.02);wet.setCurrentAndTargetValue(enabled->load());
   inGain.reset(sr,.015); outGain.reset(sr,.015);
   inGain.setCurrentAndTargetValue(liberty::dbToGain(inParam->load()));
   outGain.setCurrentAndTargetValue(liberty::dbToGain(outParam->load()));
@@ -50,16 +57,13 @@ public:
   for(int c=getTotalNumInputChannels();c<b.getNumChannels();++c) b.clear(c,0,b.getNumSamples());
   inGain.setTargetValue(liberty::dbToGain(inParam->load()));
   outGain.setTargetValue(liberty::dbToGain(outParam->load()));
+  std::array<float,4> values{};for(size_t k=0;k<values.size();++k)values[k]=dspParams[k]->load(std::memory_order_relaxed);kernel.configure(values.data());wet.setTargetValue(enabled->load(std::memory_order_relaxed));
   float ip=0.f,op=0.f;
   for(int i=0;i<b.getNumSamples();++i) {
    const float a=inGain.getNextValue(), z=outGain.getNextValue();
-   for(int c=0;c<b.getNumChannels();++c) {
-    auto* data=b.getWritePointer(c);
-    const float x=data[i]*a;
-    ip=std::max(ip,std::abs(x));
-    data[i]=liberty::applyGain(x,z);
-    op=std::max(op,std::abs(data[i]));
-   }
+   const int n=std::min(2,b.getNumChannels());float dry[2]{},frame[2]{};for(int c=0;c<n;++c){dry[c]=frame[c]=b.getSample(c,i)*a;ip=std::max(ip,std::abs(dry[c]));}
+   kernel.process(frame,n);const float w=wet.getNextValue();
+   for(int c=0;c<n;++c){const float y=liberty::applyGain(dry[c]+w*(frame[c]-dry[c]),z);b.setSample(c,i,y);op=std::max(op,std::abs(y));}
   }
   inputPeak.store(ip,std::memory_order_relaxed); outputPeak.store(op,std::memory_order_relaxed);
  }
@@ -69,7 +73,10 @@ public:
  void setStateInformation(const void* d,int n) override { if(auto xml=getXmlFromBinary(d,n)) if(xml->hasTagName(state.state.getType())) state.replaceState(ValueTree::fromXml(*xml)); }
 private:
  std::atomic<float>* inParam=nullptr; std::atomic<float>* outParam=nullptr;
- SmoothedValue<float> inGain,outGain;
+ SmoothedValue<float> inGain,outGain,wet;
+ liberty::dsp::Kernel kernel;
+ std::atomic<float>* enabled=nullptr;
+ std::array<std::atomic<float>*,4> dspParams{};
 };
 
 class VocalEditor final : public AudioProcessorEditor,private Timer {
