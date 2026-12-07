@@ -85,9 +85,13 @@ public:
   panel(g,{0,0,1504,99},0xff1b192a,0);
   text(g,"LIBERTY MUSIC SOFTWARE",{106,17,700,25},14,0xffb7b2c9,true);
   text(g,"LIBERTY VOCAL STUDIO",{106,40,850,42},34,0xfff2ecff,true);
-  text(g,"PROJECT FOUNDATION  /  v0.1.0",{1060,25,400,40},15,0xffb7b2c9,true);
+  Path logo; for(int i=0;i<6;++i){float a=MathConstants<float>::pi/3.f*i-MathConstants<float>::halfPi;float x=58+28*std::cos(a),y=50+28*std::sin(a);if(i==0)logo.startNewSubPath(x,y);else logo.lineTo(x,y);}logo.closeSubPath();g.setColour(Colour(0xffb58af6));g.strokePath(logo,PathStrokeType(2.f));Path wave;wave.startNewSubPath(40,55);wave.lineTo(47,55);wave.lineTo(52,39);wave.lineTo(59,64);wave.lineTo(65,35);wave.lineTo(70,55);wave.lineTo(76,55);g.strokePath(wave,PathStrokeType(2.f));
+  text(g,"ONE PLUGIN / 200 VOCAL CHAINS TARGET",{975,25,490,40},15,0xffb7b2c9,true);
   panel(g,{0,100,1504,66},0xff171724,0);
-  text(g,"Home",{50,111,150,45},20,0xfff3efff,true);
+  text(g,"Home",{50,111,115,45},20,0xfff3efff,true);
+  const char* tabs[]={"Presets","FX Rack","Vocal EQ","Space & Width","Settings"};
+  for(int i=0;i<5;++i)text(g,tabs[i],{180.f+155.f*i,111,150,45},18,0xff77768c,true);
+  text(g,"UI FOUNDATION",{1260,111,210,45},15,0xff82e8c5,true);
   g.setColour(Colour(0xffb68aff)); g.fillRect(40,162,100,3);
   panel(g,{26,182,1444,85},0xff232238,14);
   text(g,"STARTING POINT",{50,194,780,20},13,0xffb58af6,true);
@@ -112,7 +116,7 @@ public:
   text(g,"INPUT GAIN",{1150,685,140,35},15,0xff70d9f0,true);
   text(g,"OUTPUT GAIN",{1300,685,140,35},15,0xfff69ac6,true);
   panel(g,{0,958,1504,53},0xff11131e,0);
-  centered(g,"LIBERTY VOCAL STUDIO   /   Foundation build - gain and metering",{0,959,1504,49},15,0xffb8b3cb);
+  text(g,"LIBERTY MUSIC SOFTWARE",{26,959,350,49},14,0xffb8b3cb,true); centered(g,"One Plugin. 200 Vocal Chains. Find Your Sound.",{370,959,764,49},15,0xffb8b3cb); text(g,"VOCAL STUDIO / QA",{1280,959,220,49},14,0xffb8b3cb,true);
   real.restoreState();
  }
 private:
