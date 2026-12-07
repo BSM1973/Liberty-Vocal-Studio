@@ -1,5 +1,8 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Gain.h"
+#include "DSP/Spectrum.h"
+#include "DSP/Character.h"
+#include <juce_dsp/juce_dsp.h>
 #include "DSP/MacroMap.h"
 #include "DSP/gate.h"
 #include "DSP/eq.h"
@@ -20,7 +23,8 @@ using namespace juce;
 class VocalProcessor final : public AudioProcessor {
 public:
  AudioProcessorValueTreeState state{*this,nullptr,"VocalStudio",makeLayout()};
- std::atomic<float> inputPeak{0}, outputPeak{0};
+ std::atomic<float> inputPeak{0}, outputPeak{0},compReduction{0};
+ liberty::dsp::Spectrum spectrum;std::atomic<double> analyzerRate{48000.};
  VocalProcessor(): AudioProcessor(BusesProperties().withInput("Input",AudioChannelSet::stereo(),true).withOutput("Output",AudioChannelSet::stereo(),true)) {
   inParam=state.getRawParameterValue("input"); outParam=state.getRawParameterValue("output");
   enabled[0]=state.getRawParameterValue("gate_enabled");values0[0]=state.getRawParameterValue("gate_threshold");values0[1]=state.getRawParameterValue("gate_range");values0[2]=state.getRawParameterValue("gate_ratio");values0[3]=state.getRawParameterValue("gate_attack");values0[4]=state.getRawParameterValue("gate_release");
@@ -34,7 +38,7 @@ public:
   macroParam[3]=state.getRawParameterValue("macro_dynamics");
   macroParam[4]=state.getRawParameterValue("macro_color");
   macroParam[5]=state.getRawParameterValue("macro_air");
-  setLatencySamples(0);
+  compModel=state.getRawParameterValue("compressor_model");satModel=state.getRawParameterValue("saturation_model");setLatencySamples(0);
  }
  static AudioProcessorValueTreeState::ParameterLayout makeLayout() {
   AudioProcessorValueTreeState::ParameterLayout p;
@@ -78,6 +82,8 @@ public:
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"macro_dynamics",1},"Dynamics",NormalisableRange<float>{0.f,1.f,.001f},.5f));
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"macro_color",1},"Color",NormalisableRange<float>{0.f,1.f,.001f},.5f));
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"macro_air",1},"Air",NormalisableRange<float>{0.f,1.f,.001f},.5f));
+  p.add(std::make_unique<AudioParameterChoice>(ParameterID{"compressor_model",1},"Compressor Character",StringArray{"Clean Digital","Optical","FET","VCA","Tube","Modern Vocal"},0));
+  p.add(std::make_unique<AudioParameterChoice>(ParameterID{"saturation_model",1},"Saturation Character",StringArray{"Warm Tube","Tape","Console","Vintage Preamp","Modern Harmonics","Aggressive Drive"},0));
   return p;
  }
  const String getName() const override { return "LIBERTY VOCAL STUDIO"; }
@@ -95,7 +101,7 @@ public:
   return in==out && (in==AudioChannelSet::mono() || in==AudioChannelSet::stereo());
  }
  void prepareToPlay(double sr,int) override {
-  controlCountdown=0;controlsInitialised=false;for(auto& bank:controls)for(auto& value:bank)value.reset(sr,.025);
+  analyzerRate.store(sr);compReduction.store(0);controlCountdown=0;controlsInitialised=false;for(auto& bank:controls)for(auto& value:bank)value.reset(sr,.025);
   kernel0.prepare(sr);wet[0].reset(sr,.02);wet[0].setCurrentAndTargetValue(enabled[0]->load());
   kernel1.prepare(sr);wet[1].reset(sr,.02);wet[1].setCurrentAndTargetValue(enabled[1]->load());
   kernel2.prepare(sr);wet[2].reset(sr,.02);wet[2].setCurrentAndTargetValue(enabled[2]->load());
@@ -123,7 +129,8 @@ public:
   p3[1]=mapped(p3[1],m(3),3,1,20);p4[0]=mapped(p4[0],m(4),9,0,24);
   auto setTargets=[&](size_t stage,const auto& values){for(size_t j=0;j<values.size();++j){auto& s=controls[stage][j];if(!controlsInitialised)s.setCurrentAndTargetValue(values[j]);else s.setTargetValue(values[j]);}};
   setTargets(0,p0);setTargets(1,p1);setTargets(2,p2);setTargets(3,p3);setTargets(4,p4);controlsInitialised=true;
-  float ip=0.f,op=0.f;
+  kernel3.setModel(int(compModel->load()));kernel4.setModel(int(satModel->load()));
+  float ip=0.f,op=0.f,gr=0.f;
   for(int i=0;i<b.getNumSamples();++i) {
    if(controlCountdown==0){
     auto tick=[&](size_t stage,auto& kernel){float v[8]{};for(size_t j=0;j<8;++j)v[j]=controls[stage][j].skip(16);kernel.configure(v);};
@@ -132,10 +139,11 @@ public:
    const float a=inGain.getNextValue(), z=outGain.getNextValue();
    const int n=std::min(2,b.getNumChannels());float frame[2]{};for(int c=0;c<n;++c){frame[c]=b.getSample(c,i)*a;ip=std::max(ip,std::abs(frame[c]));}
    auto stage=[&](auto& kernel,auto& smooth){float f[2]{frame[0],frame[1]};kernel.process(f,n);const float w=smooth.getNextValue();for(int c=0;c<n;++c)frame[c]+=w*(f[c]-frame[c]);};
-   stage(kernel0,wet[0]);stage(kernel1,wet[1]);stage(kernel2,wet[2]);stage(kernel3,wet[3]);stage(kernel4,wet[4]);
+   stage(kernel0,wet[0]);stage(kernel1,wet[1]);stage(kernel2,wet[2]);stage(kernel3,wet[3]);gr=std::max(gr,kernel3.reduction()*wet[3].getCurrentValue());stage(kernel4,wet[4]);
    for(int c=0;c<n;++c){const float y=frame[c]*z;b.setSample(c,i,y);op=std::max(op,std::abs(y));}
+   if(n>0)spectrum.push(b.getSample(0,i));
   }
-  inputPeak.store(ip,std::memory_order_relaxed); outputPeak.store(op,std::memory_order_relaxed);
+  inputPeak.store(ip,std::memory_order_relaxed); outputPeak.store(op,std::memory_order_relaxed);compReduction.store(gr,std::memory_order_relaxed);
  }
  bool hasEditor() const override { return true; }
  AudioProcessorEditor* createEditor() override;
@@ -152,8 +160,8 @@ private:
  liberty::dsp::gate::Kernel kernel0;std::array<std::atomic<float>*,5> values0{};
  liberty::dsp::eq::Kernel kernel1;std::array<std::atomic<float>*,8> values1{};
  liberty::dsp::deesser::Kernel kernel2;std::array<std::atomic<float>*,4> values2{};
- liberty::dsp::compressor::Kernel kernel3;std::array<std::atomic<float>*,6> values3{};
- liberty::dsp::saturation::Kernel kernel4;std::array<std::atomic<float>*,4> values4{};
+ liberty::dsp::Character<liberty::dsp::compressor::Kernel,6> kernel3;std::array<std::atomic<float>*,6> values3{};
+ liberty::dsp::Character<liberty::dsp::saturation::Kernel,4> kernel4;std::atomic<float>* compModel=nullptr;std::atomic<float>* satModel=nullptr;std::array<std::atomic<float>*,4> values4{};
 };
 
 class VocalEditor final : public AudioProcessorEditor,private Timer {
@@ -229,7 +237,7 @@ public:
   text(g,"02   SIGNAL MONITOR",{1112,299,340,22},14,0xffb8b3cb,true);
   text(g,"Input / Output",{1112,321,340,42},30,0xfff2effa,true);
   meter(g,"Input Peak",proc.inputPeak.load(),390);
-  meter(g,"Output Peak",proc.outputPeak.load(),448);text(g,"Comp Reduction / DSP pending",{1112,507,340,26},15,0xffaaa7bd,false);g.setColour(Colour(0xff303446));for(int i=0;i<20;++i)g.fillRect(1112.f+i*16.8f,537.f,14.f,10.f);
+  meter(g,"Output Peak",proc.outputPeak.load(),448);text(g,"Comp Reduction",{1112,507,205,26},15,0xffaaa7bd,true);float gr=proc.compReduction.load();text(g,String(gr,1)+" dB",{1340,507,108,26},15,0xfff1b67c,false);for(int i=0;i<20;++i){g.setColour(Colour(i<jlimit(0,20,int(gr/24.f*20))?0xfff1b67c:0xff303446));g.fillRect(1112.f+i*16.8f,537.f,14.f,10.f);}
   text(g,"INPUT GAIN",{1150,685,140,35},15,0xff70d9f0,true);
   text(g,"OUTPUT GAIN",{1300,685,140,35},15,0xfff69ac6,true);
   }
@@ -245,6 +253,7 @@ private:
  liberty::ui::PresetBrowser presets;
  liberty::ui::RackPage rack;
  liberty::ui::EqPage eq;
+ dsp::FFT fft{11};dsp::WindowingFunction<float> window{2048,dsp::WindowingFunction<float>::hann};std::array<float,4096> fftData{};
  liberty::ui::SpacePage space;
  liberty::ui::SettingsPage settings;
  int currentPage=0;
@@ -258,7 +267,7 @@ private:
  std::array<std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment>,6> macroAttachments;
  Slider input,output;
  std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment> a,b;
- void timerCallback() override { if(currentPage==0)repaint(); }
+ void timerCallback() override {if(currentPage==0)repaint();if(currentPage==3){std::array<float,2048> frame{};if(proc.spectrum.read(frame)){fftData.fill(0.f);for(size_t i=0;i<frame.size();++i)fftData[i]=frame[i];window.multiplyWithWindowingTable(fftData.data(),2048);fft.performFrequencyOnlyForwardTransform(fftData.data());eq.updateSpectrum(fftData.data(),proc.analyzerRate.load());}}}
  static void setup(Slider& s,Colour c) {
   s.setSliderStyle(Slider::RotaryHorizontalVerticalDrag); s.setTextBoxStyle(Slider::TextBoxBelow,false,80,20);
   s.setColour(Slider::rotarySliderFillColourId,c); s.setColour(Slider::textBoxTextColourId,c);

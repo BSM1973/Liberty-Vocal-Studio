@@ -2,7 +2,7 @@
 #include "VisualPrimitives.h"
 namespace liberty::ui {
 class RackPage final : public Component {
- int expanded=-1;
+ int expanded=-1;ComboBox compChoice,satChoice;std::unique_ptr<AudioProcessorValueTreeState::ComboBoxAttachment> compLink,satLink;
  AudioProcessorValueTreeState& state;
  std::array<ToggleButton,5> toggles;
  std::array<std::unique_ptr<AudioProcessorValueTreeState::ButtonAttachment>,5> toggleLinks;
@@ -11,7 +11,7 @@ class RackPage final : public Component {
  const std::array<std::vector<const char*>,5> ids{{{"gate_threshold","gate_range","gate_ratio","gate_attack","gate_release"},{"eq_hp","eq_low","eq_lowmid","eq_mid","eq_highmid","eq_high","eq_air","eq_lp"},{"deesser_frequency","deesser_threshold","deesser_reduction","deesser_release"},{"compressor_threshold","compressor_ratio","compressor_attack","compressor_release","compressor_makeup","compressor_knee"},{"saturation_drive","saturation_mix","saturation_tone","saturation_output"}}};
  void bindControls(){for(auto& link:links)link.reset();for(auto& s:controls)s.setVisible(false);if(expanded<1||expanded>5)return;const auto& group=ids[(size_t)(expanded-1)];for(size_t i=0;i<group.size();++i){auto& s=controls[i];s.setVisible(true);links[i]=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(state,group[i],s);}}
  void resized() override {float sx=getWidth()/1444.f,sy=getHeight()/662.f;float pos=91;
-  for(int i=0;i<11;++i){if(i>=1&&i<=5)toggles[(size_t)(i-1)].setBounds(Rectangle<float>{1240*sx,pos*sy,165*sx,36*sy}.toNearestInt());pos+=42;if(expanded==i){for(int j=0;j<8;++j)controls[(size_t)j].setBounds(Rectangle<float>{(42.f+j*171.f)*sx,(pos+20)*sy,162*sx,35*sy}.toNearestInt());pos+=64;}}
+  for(int i=0;i<11;++i){if(i>=1&&i<=5)toggles[(size_t)(i-1)].setBounds(Rectangle<float>{1240*sx,pos*sy,165*sx,36*sy}.toNearestInt());if(i==4)compChoice.setBounds(Rectangle<float>{950*sx,pos*sy,228*sx,36*sy}.toNearestInt());if(i==5)satChoice.setBounds(Rectangle<float>{950*sx,pos*sy,228*sx,36*sy}.toNearestInt());pos+=42;if(expanded==i){for(int j=0;j<8;++j)controls[(size_t)j].setBounds(Rectangle<float>{(42.f+j*171.f)*sx,(pos+20)*sy,162*sx,35*sy}.toNearestInt());pos+=64;}}
  }
  const std::array<const char*,11> names{"Input","Gate / Expander","Vocal EQ","De-Esser","Compressor","Saturation","Doubler","Chorus","Delay","Reverb","Output"};
  const std::array<const char*,11> codes{"IN","GATE","EQ","ESS","COMP","SAT","DBL","CH","DLY","REV","OUT"};
@@ -20,6 +20,7 @@ public:
  explicit RackPage(AudioProcessorValueTreeState& s):state(s){
   const char* enabledIds[]={"gate_enabled","eq_enabled","deesser_enabled","compressor_enabled","saturation_enabled"};
   for(size_t i=0;i<5;++i){toggles[i].setButtonText("On");addAndMakeVisible(toggles[i]);toggleLinks[i]=std::make_unique<AudioProcessorValueTreeState::ButtonAttachment>(state,enabledIds[i],toggles[i]);}
+  const char* cn[]={"Clean Digital","Optical","FET","VCA","Tube","Modern Vocal"};const char* sn[]={"Warm Tube","Tape","Console","Vintage Preamp","Modern Harmonics","Aggressive Drive"};for(int i=0;i<6;++i){compChoice.addItem(cn[i],i+1);satChoice.addItem(sn[i],i+1);}addAndMakeVisible(compChoice);addAndMakeVisible(satChoice);compLink=std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment>(state,"compressor_model",compChoice);satLink=std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment>(state,"saturation_model",satChoice);
   for(auto& c:controls){c.setSliderStyle(Slider::LinearHorizontal);c.setTextBoxStyle(Slider::TextBoxRight,false,54,18);addChildComponent(c);}
  }
  void mouseDown(const MouseEvent& e) override {

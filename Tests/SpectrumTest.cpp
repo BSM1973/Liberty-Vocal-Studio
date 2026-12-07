@@ -1,0 +1,2 @@
+#include "DSP/Spectrum.h"
+int main(){liberty::dsp::Spectrum s;std::array<float,2048> a{};if(s.read(a))return 1;for(int i=0;i<2048;++i)s.push(float(i));s.push(-1);if(!s.read(a)||a[0]!=0||a[2047]!=2047||s.read(a))return 2;for(int i=0;i<2048;++i)s.push(1);return (!s.read(a)||a[1024]!=1)?3:0;}
