@@ -85,7 +85,7 @@ public:
   panel(g,{0,0,1504,99},0xff1b192a,0);
   text(g,"LIBERTY MUSIC SOFTWARE",{106,17,700,25},14,0xffb7b2c9,true);
   text(g,"LIBERTY VOCAL STUDIO",{106,40,850,42},34,0xfff2ecff,true);
-  text(g,"PROJECT FOUNDATION  /  v0.1.0",{1060,25,400,40},15,0xffb7b2c9,true);
+  text(g,"PROJECT FOUNDATION  /  v0.1.2",{1060,25,400,40},15,0xffb7b2c9,true);
   panel(g,{0,100,1504,66},0xff171724,0);
   text(g,"Home",{50,111,150,45},20,0xfff3efff,true);
   g.setColour(Colour(0xffb68aff)); g.fillRect(40,162,100,3);
@@ -101,8 +101,15 @@ public:
   for(int i=0;i<8;++i) {
    const float x=48.f+253.f*(i%4), y=370.f+278.f*(i/4);
    panel(g,{x,y,242,263},0xff1d1e30,12);
-   centered(g,names[i],{x,y+90,242,35},19,colors[i]);
-   centered(g,"DSP pending",{x,y+128,242,26},15,0xffaaa7bd);
+   const char* description[]={"Fullness & warmth","Definition & focus","Front-of-mix energy","Level & punch","Harmonic character","High-frequency detail","Stereo layers","Wet returns"};
+   const float cx=x+121,cy=y+86,r=46;
+   g.setColour(Colour(0xff303245));g.drawEllipse(cx-r,cy-r,2*r,2*r,4);
+   g.setColour(Colour(0xff151625));g.fillEllipse(cx-r+8,cy-r+8,2*r-16,2*r-16);
+   Path arc;arc.addCentredArc(cx,cy,r,r,0.f,3.8f,5.6f,true);
+   g.setColour(Colour(colors[i]).withAlpha(.45f));g.strokePath(arc,PathStrokeType(4.f,PathStrokeType::curved,PathStrokeType::rounded));
+   centered(g,names[i],{x,y+150,242,35},19,colors[i]);
+   centered(g,description[i],{x,y+190,242,24},15,0xffaaa7bd);
+   centered(g,"DSP pending",{x,y+219,242,22},13,0xffaaa7bd);
   }
   panel(g,{1090,281,380,662},0xff191a28,15);
   text(g,"02   SIGNAL MONITOR",{1112,299,340,22},14,0xffb8b3cb,true);
@@ -112,7 +119,7 @@ public:
   text(g,"INPUT GAIN",{1150,685,140,35},15,0xff70d9f0,true);
   text(g,"OUTPUT GAIN",{1300,685,140,35},15,0xfff69ac6,true);
   panel(g,{0,958,1504,53},0xff11131e,0);
-  centered(g,"LIBERTY VOCAL STUDIO   /   Foundation build - gain and metering",{0,959,1504,49},15,0xffb8b3cb);
+  centered(g,"LIBERTY VOCAL STUDIO   /   UI QA - HOME & VOCAL MACROS",{0,959,1504,49},15,0xffb8b3cb);
   real.restoreState();
  }
 private:
