@@ -35,3 +35,11 @@ jobs:
           name: Liberty-Vocal-Studio-${{ matrix.name }}
           path: build/LibertyVocalStudio_artefacts/Release/
           if-no-files-found: error
+
+      - name: Upload native UI captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vocal-Studio-Native-Captures-${{ matrix.name }}
+          path: build/native-captures/*.png
+          if-no-files-found: warn
