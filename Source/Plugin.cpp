@@ -1,5 +1,6 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Gain.h"
+#include "UI/PresetBrowser.h"
 #include <atomic>
 #include <algorithm>
 using namespace juce;
@@ -71,11 +72,12 @@ public:
   setup(input,Colour(0xff70d9f0)); setup(output,Colour(0xfff69ac6)); addAndMakeVisible(input); addAndMakeVisible(output);
   a=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(p.state,"input",input);
   b=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(p.state,"output",output);
-  setResizable(true,true); setResizeLimits(850,560,1800,1200); setSize(1100,740); startTimerHz(30);
+  addAndMakeVisible(page); input.setVisible(false); output.setVisible(false); setResizable(true,true); setResizeLimits(850,560,1800,1200); setSize(1100,740); startTimerHz(30);
  }
  void resized() override {
   auto s=getLocalBounds().toFloat();
   const float sx=s.getWidth()/1504.f, sy=s.getHeight()/1011.f;
+  page.setBounds(Rectangle<float>{26*sx,281*sy,1444*sx,662*sy}.toNearestInt());
   input.setBounds(Rectangle<float>{1140*sx,575*sy,125*sx,105*sy}.toNearestInt());
   output.setBounds(Rectangle<float>{1296*sx,575*sy,125*sx,105*sy}.toNearestInt());
  }
@@ -85,9 +87,9 @@ public:
   panel(g,{0,0,1504,99},0xff1b192a,0);
   text(g,"LIBERTY MUSIC SOFTWARE",{106,17,700,25},14,0xffb7b2c9,true);
   text(g,"LIBERTY VOCAL STUDIO",{106,40,850,42},34,0xfff2ecff,true);
-  text(g,"PROJECT FOUNDATION  /  v0.1.0",{1060,25,400,40},15,0xffb7b2c9,true);
+  text(g,"PROJECT FOUNDATION  /  v0.1.3",{1060,25,400,40},15,0xffb7b2c9,true);
   panel(g,{0,100,1504,66},0xff171724,0);
-  text(g,"Home",{50,111,150,45},20,0xfff3efff,true);
+  text(g,"Presets",{50,111,250,45},20,0xfff3efff,true);
   g.setColour(Colour(0xffb68aff)); g.fillRect(40,162,100,3);
   panel(g,{26,182,1444,85},0xff232238,14);
   text(g,"STARTING POINT",{50,194,780,20},13,0xffb58af6,true);
@@ -112,11 +114,12 @@ public:
   text(g,"INPUT GAIN",{1150,685,140,35},15,0xff70d9f0,true);
   text(g,"OUTPUT GAIN",{1300,685,140,35},15,0xfff69ac6,true);
   panel(g,{0,958,1504,53},0xff11131e,0);
-  centered(g,"LIBERTY VOCAL STUDIO   /   Foundation build - gain and metering",{0,959,1504,49},15,0xffb8b3cb);
+  centered(g,"LIBERTY VOCAL STUDIO   /   UI QA - PROFESSIONAL PRESET BROWSER",{0,959,1504,49},15,0xffb8b3cb);
   real.restoreState();
  }
 private:
  VocalProcessor& proc;
+ liberty::ui::PresetBrowser page;
  Slider input,output;
  std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment> a,b;
  void timerCallback() override { repaint(); }
