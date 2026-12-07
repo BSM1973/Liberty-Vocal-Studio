@@ -1,5 +1,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Gain.h"
+#include "DSP/Spectrum.h"
+#include <juce_dsp/juce_dsp.h>
 #include "UI/Layout.h"
 #include "UI/RotaryLook.h"
 #include "UI/SettingsPage.h"
@@ -15,6 +17,7 @@ class VocalProcessor final : public AudioProcessor {
 public:
  AudioProcessorValueTreeState state{*this,nullptr,"VocalStudio",makeLayout()};
  std::atomic<float> inputPeak{0}, outputPeak{0};
+ liberty::dsp::Spectrum spectrum;std::atomic<double> analyzerRate{48000.};
  VocalProcessor(): AudioProcessor(BusesProperties().withInput("Input",AudioChannelSet::stereo(),true).withOutput("Output",AudioChannelSet::stereo(),true)) {
   inParam=state.getRawParameterValue("input"); outParam=state.getRawParameterValue("output"); setLatencySamples(0);
  }
@@ -39,7 +42,7 @@ public:
   return in==out && (in==AudioChannelSet::mono() || in==AudioChannelSet::stereo());
  }
  void prepareToPlay(double sr,int) override {
-  inGain.reset(sr,.015); outGain.reset(sr,.015);
+  analyzerRate.store(sr);inGain.reset(sr,.015); outGain.reset(sr,.015);
   inGain.setCurrentAndTargetValue(liberty::dbToGain(inParam->load()));
   outGain.setCurrentAndTargetValue(liberty::dbToGain(outParam->load()));
   inputPeak.store(0); outputPeak.store(0); setLatencySamples(0);
@@ -60,6 +63,7 @@ public:
     data[i]=liberty::applyGain(x,z);
     op=std::max(op,std::abs(data[i]));
    }
+   if(b.getNumChannels()>0)spectrum.push(b.getSample(0,i));
   }
   inputPeak.store(ip,std::memory_order_relaxed); outputPeak.store(op,std::memory_order_relaxed);
  }
@@ -158,6 +162,7 @@ private:
  liberty::ui::PresetBrowser presets;
  liberty::ui::RackPage rack;
  liberty::ui::EqPage eq;
+ dsp::FFT fft{11};dsp::WindowingFunction<float> window{2048,dsp::WindowingFunction<float>::hann};std::array<float,4096> fftData{};
  liberty::ui::SpacePage space;
  liberty::ui::SettingsPage settings;
  int currentPage=0;
@@ -169,7 +174,7 @@ private:
  void resetGains(){for(const char* id:{"input","output"})if(auto* p=proc.state.getParameter(id)){p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(0.f));p->endChangeGesture();}}
  Slider input,output;
  std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment> a,b;
- void timerCallback() override { if(currentPage==0)repaint(); }
+ void timerCallback() override {if(currentPage==0)repaint();if(currentPage==3){std::array<float,2048> frame{};if(proc.spectrum.read(frame)){fftData.fill(0.f);for(size_t i=0;i<frame.size();++i)fftData[i]=frame[i];window.multiplyWithWindowingTable(fftData.data(),2048);fft.performFrequencyOnlyForwardTransform(fftData.data());eq.updateSpectrum(fftData.data(),proc.analyzerRate.load());}}}
  static void setup(Slider& s,Colour c) {
   s.setSliderStyle(Slider::RotaryHorizontalVerticalDrag); s.setTextBoxStyle(Slider::TextBoxBelow,false,80,20);
   s.setColour(Slider::rotarySliderFillColourId,c); s.setColour(Slider::textBoxTextColourId,c);
