@@ -1,5 +1,11 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Gain.h"
+#include "DSP/MacroMap.h"
+#include "DSP/gate.h"
+#include "DSP/eq.h"
+#include "DSP/deesser.h"
+#include "DSP/compressor.h"
+#include "DSP/saturation.h"
 #include "UI/Layout.h"
 #include "UI/RotaryLook.h"
 #include "UI/SettingsPage.h"
@@ -16,12 +22,62 @@ public:
  AudioProcessorValueTreeState state{*this,nullptr,"VocalStudio",makeLayout()};
  std::atomic<float> inputPeak{0}, outputPeak{0};
  VocalProcessor(): AudioProcessor(BusesProperties().withInput("Input",AudioChannelSet::stereo(),true).withOutput("Output",AudioChannelSet::stereo(),true)) {
-  inParam=state.getRawParameterValue("input"); outParam=state.getRawParameterValue("output"); setLatencySamples(0);
+  inParam=state.getRawParameterValue("input"); outParam=state.getRawParameterValue("output");
+  enabled[0]=state.getRawParameterValue("gate_enabled");values0[0]=state.getRawParameterValue("gate_threshold");values0[1]=state.getRawParameterValue("gate_range");values0[2]=state.getRawParameterValue("gate_ratio");values0[3]=state.getRawParameterValue("gate_attack");values0[4]=state.getRawParameterValue("gate_release");
+  enabled[1]=state.getRawParameterValue("eq_enabled");values1[0]=state.getRawParameterValue("eq_hp");values1[1]=state.getRawParameterValue("eq_low");values1[2]=state.getRawParameterValue("eq_lowmid");values1[3]=state.getRawParameterValue("eq_mid");values1[4]=state.getRawParameterValue("eq_highmid");values1[5]=state.getRawParameterValue("eq_high");values1[6]=state.getRawParameterValue("eq_air");values1[7]=state.getRawParameterValue("eq_lp");
+  enabled[2]=state.getRawParameterValue("deesser_enabled");values2[0]=state.getRawParameterValue("deesser_frequency");values2[1]=state.getRawParameterValue("deesser_threshold");values2[2]=state.getRawParameterValue("deesser_reduction");values2[3]=state.getRawParameterValue("deesser_release");
+  enabled[3]=state.getRawParameterValue("compressor_enabled");values3[0]=state.getRawParameterValue("compressor_threshold");values3[1]=state.getRawParameterValue("compressor_ratio");values3[2]=state.getRawParameterValue("compressor_attack");values3[3]=state.getRawParameterValue("compressor_release");values3[4]=state.getRawParameterValue("compressor_makeup");values3[5]=state.getRawParameterValue("compressor_knee");
+  enabled[4]=state.getRawParameterValue("saturation_enabled");values4[0]=state.getRawParameterValue("saturation_drive");values4[1]=state.getRawParameterValue("saturation_mix");values4[2]=state.getRawParameterValue("saturation_tone");values4[3]=state.getRawParameterValue("saturation_output");
+  macroParam[0]=state.getRawParameterValue("macro_body");
+  macroParam[1]=state.getRawParameterValue("macro_clarity");
+  macroParam[2]=state.getRawParameterValue("macro_presence");
+  macroParam[3]=state.getRawParameterValue("macro_dynamics");
+  macroParam[4]=state.getRawParameterValue("macro_color");
+  macroParam[5]=state.getRawParameterValue("macro_air");
+  setLatencySamples(0);
  }
  static AudioProcessorValueTreeState::ParameterLayout makeLayout() {
   AudioProcessorValueTreeState::ParameterLayout p;
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"input",1},"Input Gain",NormalisableRange<float>{-24.f,24.f,.1f},0.f));
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"output",1},"Output Gain",NormalisableRange<float>{-24.f,24.f,.1f},0.f));
+  p.add(std::make_unique<AudioParameterBool>(ParameterID{"gate_enabled",1},"GATE & EXPANDER QA Enable",false));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"gate_threshold",1},"gate Threshold",NormalisableRange<float>{-80.0f,-10.0f,1.0f},-45.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"gate_range",1},"gate Range",NormalisableRange<float>{0.0f,80.0f,1.0f},24.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"gate_ratio",1},"gate Ratio",NormalisableRange<float>{1.0f,10.0f,0.1f},3.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"gate_attack",1},"gate Attack ms",NormalisableRange<float>{0.1f,100.0f,0.1f},3.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"gate_release",1},"gate Release ms",NormalisableRange<float>{5.0f,500.0f,1.0f},100.0f));
+  p.add(std::make_unique<AudioParameterBool>(ParameterID{"eq_enabled",1},"8-BAND VOCAL EQ QA Enable",false));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"eq_hp",1},"eq High pass Hz",NormalisableRange<float>{20.0f,300.0f,1.0f},75.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"eq_low",1},"eq Low shelf dB",NormalisableRange<float>{-12.0f,12.0f,0.1f},0.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"eq_lowmid",1},"eq Low mid dB",NormalisableRange<float>{-12.0f,12.0f,0.1f},-2.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"eq_mid",1},"eq Mid dB",NormalisableRange<float>{-12.0f,12.0f,0.1f},0.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"eq_highmid",1},"eq High mid dB",NormalisableRange<float>{-12.0f,12.0f,0.1f},2.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"eq_high",1},"eq High shelf dB",NormalisableRange<float>{-12.0f,12.0f,0.1f},0.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"eq_air",1},"eq Air band dB",NormalisableRange<float>{-12.0f,12.0f,0.1f},2.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"eq_lp",1},"eq Low pass Hz",NormalisableRange<float>{6000.0f,20000.0f,1.0f},20000.0f));
+  p.add(std::make_unique<AudioParameterBool>(ParameterID{"deesser_enabled",1},"PROFESSIONAL DE-ESSER QA Enable",false));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"deesser_frequency",1},"deesser Detection Hz",NormalisableRange<float>{2500.0f,12000.0f,50.0f},5500.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"deesser_threshold",1},"deesser Threshold dB",NormalisableRange<float>{-60.0f,0.0f,1.0f},-26.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"deesser_reduction",1},"deesser Max reduction dB",NormalisableRange<float>{0.0f,18.0f,0.1f},9.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"deesser_release",1},"deesser Release ms",NormalisableRange<float>{10.0f,300.0f,1.0f},65.0f));
+  p.add(std::make_unique<AudioParameterBool>(ParameterID{"compressor_enabled",1},"VOCAL COMPRESSOR QA Enable",false));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"compressor_threshold",1},"compressor Threshold dB",NormalisableRange<float>{-60.0f,0.0f,1.0f},-20.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"compressor_ratio",1},"compressor Ratio",NormalisableRange<float>{1.0f,20.0f,0.1f},4.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"compressor_attack",1},"compressor Attack ms",NormalisableRange<float>{0.1f,100.0f,0.1f},5.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"compressor_release",1},"compressor Release ms",NormalisableRange<float>{5.0f,500.0f,1.0f},80.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"compressor_makeup",1},"compressor Makeup dB",NormalisableRange<float>{-12.0f,18.0f,0.1f},0.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"compressor_knee",1},"compressor Knee dB",NormalisableRange<float>{0.0f,18.0f,0.1f},6.0f));
+  p.add(std::make_unique<AudioParameterBool>(ParameterID{"saturation_enabled",1},"ANALOG SATURATION QA Enable",false));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"saturation_drive",1},"saturation Drive dB",NormalisableRange<float>{0.0f,24.0f,0.1f},12.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"saturation_mix",1},"saturation Mix",NormalisableRange<float>{0.0f,100.0f,1.0f},100.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"saturation_tone",1},"saturation Tone",NormalisableRange<float>{-100.0f,100.0f,1.0f},0.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"saturation_output",1},"saturation Trim dB",NormalisableRange<float>{-18.0f,12.0f,0.1f},0.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"macro_body",1},"Body",NormalisableRange<float>{0.f,1.f,.001f},.5f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"macro_clarity",1},"Clarity",NormalisableRange<float>{0.f,1.f,.001f},.5f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"macro_presence",1},"Presence",NormalisableRange<float>{0.f,1.f,.001f},.5f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"macro_dynamics",1},"Dynamics",NormalisableRange<float>{0.f,1.f,.001f},.5f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"macro_color",1},"Color",NormalisableRange<float>{0.f,1.f,.001f},.5f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"macro_air",1},"Air",NormalisableRange<float>{0.f,1.f,.001f},.5f));
   return p;
  }
  const String getName() const override { return "LIBERTY VOCAL STUDIO"; }
@@ -39,6 +95,11 @@ public:
   return in==out && (in==AudioChannelSet::mono() || in==AudioChannelSet::stereo());
  }
  void prepareToPlay(double sr,int) override {
+  kernel0.prepare(sr);wet[0].reset(sr,.02);wet[0].setCurrentAndTargetValue(enabled[0]->load());
+  kernel1.prepare(sr);wet[1].reset(sr,.02);wet[1].setCurrentAndTargetValue(enabled[1]->load());
+  kernel2.prepare(sr);wet[2].reset(sr,.02);wet[2].setCurrentAndTargetValue(enabled[2]->load());
+  kernel3.prepare(sr);wet[3].reset(sr,.02);wet[3].setCurrentAndTargetValue(enabled[3]->load());
+  kernel4.prepare(sr);wet[4].reset(sr,.02);wet[4].setCurrentAndTargetValue(enabled[4]->load());
   inGain.reset(sr,.015); outGain.reset(sr,.015);
   inGain.setCurrentAndTargetValue(liberty::dbToGain(inParam->load()));
   outGain.setCurrentAndTargetValue(liberty::dbToGain(outParam->load()));
@@ -50,16 +111,23 @@ public:
   for(int c=getTotalNumInputChannels();c<b.getNumChannels();++c) b.clear(c,0,b.getNumSamples());
   inGain.setTargetValue(liberty::dbToGain(inParam->load()));
   outGain.setTargetValue(liberty::dbToGain(outParam->load()));
+  std::array<float,5> p0{};for(size_t j=0;j<p0.size();++j)p0[j]=values0[j]->load(std::memory_order_relaxed);wet[0].setTargetValue(enabled[0]->load(std::memory_order_relaxed));
+  std::array<float,8> p1{};for(size_t j=0;j<p1.size();++j)p1[j]=values1[j]->load(std::memory_order_relaxed);wet[1].setTargetValue(enabled[1]->load(std::memory_order_relaxed));
+  std::array<float,4> p2{};for(size_t j=0;j<p2.size();++j)p2[j]=values2[j]->load(std::memory_order_relaxed);wet[2].setTargetValue(enabled[2]->load(std::memory_order_relaxed));
+  std::array<float,6> p3{};for(size_t j=0;j<p3.size();++j)p3[j]=values3[j]->load(std::memory_order_relaxed);wet[3].setTargetValue(enabled[3]->load(std::memory_order_relaxed));
+  std::array<float,4> p4{};for(size_t j=0;j<p4.size();++j)p4[j]=values4[j]->load(std::memory_order_relaxed);wet[4].setTargetValue(enabled[4]->load(std::memory_order_relaxed));
+  auto m=[&](int i){return macroParam[(size_t)i]->load(std::memory_order_relaxed);};
+  using liberty::dsp::mapped;
+  p1[1]=mapped(p1[1],m(0),5,-12,12);p1[2]=mapped(p1[2],m(1),-5,-12,12);p1[4]=mapped(p1[4],m(2),5,-12,12);p1[6]=mapped(p1[6],m(5),5,-12,12);
+  p3[1]=mapped(p3[1],m(3),3,1,20);p4[0]=mapped(p4[0],m(4),9,0,24);
+  kernel0.configure(p0.data());kernel1.configure(p1.data());kernel2.configure(p2.data());kernel3.configure(p3.data());kernel4.configure(p4.data());
   float ip=0.f,op=0.f;
   for(int i=0;i<b.getNumSamples();++i) {
    const float a=inGain.getNextValue(), z=outGain.getNextValue();
-   for(int c=0;c<b.getNumChannels();++c) {
-    auto* data=b.getWritePointer(c);
-    const float x=data[i]*a;
-    ip=std::max(ip,std::abs(x));
-    data[i]=liberty::applyGain(x,z);
-    op=std::max(op,std::abs(data[i]));
-   }
+   const int n=std::min(2,b.getNumChannels());float frame[2]{};for(int c=0;c<n;++c){frame[c]=b.getSample(c,i)*a;ip=std::max(ip,std::abs(frame[c]));}
+   auto stage=[&](auto& kernel,auto& smooth){float f[2]{frame[0],frame[1]};kernel.process(f,n);const float w=smooth.getNextValue();for(int c=0;c<n;++c)frame[c]+=w*(f[c]-frame[c]);};
+   stage(kernel0,wet[0]);stage(kernel1,wet[1]);stage(kernel2,wet[2]);stage(kernel3,wet[3]);stage(kernel4,wet[4]);
+   for(int c=0;c<n;++c){const float y=frame[c]*z;b.setSample(c,i,y);op=std::max(op,std::abs(y));}
   }
   inputPeak.store(ip,std::memory_order_relaxed); outputPeak.store(op,std::memory_order_relaxed);
  }
@@ -70,15 +138,25 @@ public:
 private:
  std::atomic<float>* inParam=nullptr; std::atomic<float>* outParam=nullptr;
  SmoothedValue<float> inGain,outGain;
+ std::array<SmoothedValue<float>,5> wet;
+ std::array<std::atomic<float>*,5> enabled{};
+ std::array<std::atomic<float>*,6> macroParam{};
+ liberty::dsp::gate::Kernel kernel0;std::array<std::atomic<float>*,5> values0{};
+ liberty::dsp::eq::Kernel kernel1;std::array<std::atomic<float>*,8> values1{};
+ liberty::dsp::deesser::Kernel kernel2;std::array<std::atomic<float>*,4> values2{};
+ liberty::dsp::compressor::Kernel kernel3;std::array<std::atomic<float>*,6> values3{};
+ liberty::dsp::saturation::Kernel kernel4;std::array<std::atomic<float>*,4> values4{};
 };
 
 class VocalEditor final : public AudioProcessorEditor,private Timer {
 public:
- explicit VocalEditor(VocalProcessor& p):AudioProcessorEditor(p),proc(p) {
+ explicit VocalEditor(VocalProcessor& p):AudioProcessorEditor(p),proc(p),rack(p.state) {
   setup(input,Colour(0xff70d9f0)); setup(output,Colour(0xfff69ac6)); addAndMakeVisible(input); addAndMakeVisible(output);
   a=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(p.state,"input",input);
   b=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(p.state,"output",output);
   input.setLookAndFeel(&rotary);output.setLookAndFeel(&rotary);
+  const char* macroIds[]={"macro_body","macro_clarity","macro_presence","macro_dynamics","macro_color","macro_air"};const unsigned macroColors[]={0xffb58af6,0xff73d9f2,0xfff77db8,0xffffa46e,0xffb29aff,0xff6ed8ef};
+  for(size_t i=0;i<macros.size();++i){auto& s=macros[i];setup(s,Colour(macroColors[i]));s.setTextBoxStyle(Slider::NoTextBox,false,0,0);s.setTextValueSuffix("");s.setDoubleClickReturnValue(true,.5);s.setLookAndFeel(&rotary);addAndMakeVisible(s);macroAttachments[i]=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(p.state,macroIds[i],s);}
   const char* names[]={"Home","Presets","FX Rack","Vocal EQ","Space & Width","Settings"};
   for(int i=0;i<6;++i){auto& tab=nav[(size_t)i];tab.setButtonText(names[i]);style(tab);tab.setLookAndFeel(&rotary);tab.onClick=[this,i]{setPage(i);};addAndMakeVisible(tab);}
   easy.setButtonText("Easy");pro.setButtonText("Pro");style(easy);style(pro);easy.setLookAndFeel(&rotary);pro.setLookAndFeel(&rotary);addAndMakeVisible(easy);addAndMakeVisible(pro);
@@ -88,7 +166,7 @@ public:
   settings.onReset=[this]{resetGains();};
   setResizable(true,true);setResizeLimits(900,liberty::ui::heightFor(900),1800,liberty::ui::heightFor(1800));if(auto* c=getConstrainer())c->setFixedAspectRatio(1504.0/1011.0);setSize(1200,liberty::ui::heightFor(1200));setMode(false);startTimerHz(30);
  }
- ~VocalEditor() override {input.setLookAndFeel(nullptr);output.setLookAndFeel(nullptr);for(auto& t:nav)t.setLookAndFeel(nullptr);easy.setLookAndFeel(nullptr);pro.setLookAndFeel(nullptr);}
+ ~VocalEditor() override {input.setLookAndFeel(nullptr);output.setLookAndFeel(nullptr);for(auto& t:nav)t.setLookAndFeel(nullptr);easy.setLookAndFeel(nullptr);pro.setLookAndFeel(nullptr);for(auto& s:macros)s.setLookAndFeel(nullptr);}
  void resized() override {
   auto s=getLocalBounds().toFloat();
   const float sx=s.getWidth()/1504.f, sy=s.getHeight()/1011.f;
@@ -97,6 +175,7 @@ public:
   for(size_t i=0;i<nav.size();++i)nav[i].setBounds(bounds(liberty::ui::tabs[i]));
   easy.setBounds(bounds({1276,30,62,38}));pro.setBounds(bounds({1342,30,58,38}));
   for(Component* p:pages())p->setBounds(bounds(liberty::ui::body));
+  for(int i=0;i<6;++i){auto r=liberty::ui::macro(i);macros[(size_t)i].setBounds(bounds({r.x+63,r.y+28,116,118}));}
   settings.selectWidth(getWidth());
  }
  void paint(Graphics& real) override {
@@ -133,10 +212,10 @@ public:
    const float x=48.f+253.f*(i%4), y=370.f+278.f*(i/4);
    panel(g,{x,y,242,263},0xff1d1e30,12);g.setGradientFill(ColourGradient(Colour(0xff232439),x,y,Colour(0xff191b2a),x+242,y+263,false));g.fillRoundedRectangle(Rectangle<float>{x+1,y+1,240,261},11.f);
    const char* description[]={"Fullness & warmth","Definition & focus","Front-of-mix energy","Level & punch","Harmonic character","High-frequency detail","Stereo layers","Wet returns"};
-   liberty::ui::knob(g,x+121,y+87,51,colors[i]);
+   if(i>=6)liberty::ui::knob(g,x+121,y+87,51,colors[i]);
    centered(g,names[i],{x,y+146,242,35},20,0xfff2effa);
    centered(g,description[i],{x,y+183,242,24},16,0xffb7b2c9);
-   centered(g,"DSP pending",{x,y+215,242,22},14,colors[i]);
+   centered(g,i<6?String(int(std::round(macros[(size_t)i].getValue()*100)))+"% / enable effect in Rack":String("DSP pending"),{x,y+215,242,22},14,colors[i]);
   }
   panel(g,{1090,281,380,662},0xff191a28,15);
   text(g,"02   SIGNAL MONITOR",{1112,299,340,22},14,0xffb8b3cb,true);
@@ -165,8 +244,10 @@ private:
  std::array<Component*,5> pages(){return {&presets,&rack,&eq,&space,&settings};}
  static void style(TextButton& b){b.setColour(TextButton::buttonColourId,Colour(0xff191827));b.setColour(TextButton::buttonOnColourId,Colour(0xff302644));b.setColour(TextButton::textColourOffId,Colour(0xffb7b2c9));b.setColour(TextButton::textColourOnId,Colour(0xfff2ecff));}
  void setMode(bool enabled){proMode=enabled;easy.setToggleState(!enabled,dontSendNotification);pro.setToggleState(enabled,dontSendNotification);for(size_t i=0;i<nav.size();++i)nav[i].setVisible(enabled||i<2);setPage(currentPage);}
- void setPage(int selected){currentPage=liberty::ui::pageForMode(selected,proMode);for(size_t i=0;i<nav.size();++i)nav[i].setToggleState(int(i)==currentPage,dontSendNotification);auto p=pages();for(size_t i=0;i<p.size();++i)p[i]->setVisible(currentPage==int(i+1));input.setVisible(currentPage==0);output.setVisible(currentPage==0);repaint();}
+ void setPage(int selected){currentPage=liberty::ui::pageForMode(selected,proMode);for(size_t i=0;i<nav.size();++i)nav[i].setToggleState(int(i)==currentPage,dontSendNotification);auto p=pages();for(size_t i=0;i<p.size();++i)p[i]->setVisible(currentPage==int(i+1));input.setVisible(currentPage==0);output.setVisible(currentPage==0);for(auto& s:macros)s.setVisible(currentPage==0);repaint();}
  void resetGains(){for(const char* id:{"input","output"})if(auto* p=proc.state.getParameter(id)){p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(0.f));p->endChangeGesture();}}
+ std::array<Slider,6> macros;
+ std::array<std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment>,6> macroAttachments;
  Slider input,output;
  std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment> a,b;
  void timerCallback() override { if(currentPage==0)repaint(); }
