@@ -17,7 +17,7 @@ public:
  AudioProcessorValueTreeState state{*this,nullptr,"VocalStudio",makeLayout()};
  std::atomic<float> inputPeak{0}, outputPeak{0};
  VocalProcessor(): AudioProcessor(BusesProperties().withInput("Input",AudioChannelSet::stereo(),true).withOutput("Output",AudioChannelSet::stereo(),true)) {
-  inParam=state.getRawParameterValue("input"); outParam=state.getRawParameterValue("output"); enabled=state.getRawParameterValue("saturation_enabled"); dspParams[0]=state.getRawParameterValue("saturation_drive"); dspParams[1]=state.getRawParameterValue("saturation_mix"); dspParams[2]=state.getRawParameterValue("saturation_tone"); dspParams[3]=state.getRawParameterValue("saturation_output"); setLatencySamples(0);
+  inParam=state.getRawParameterValue("input"); outParam=state.getRawParameterValue("output"); enabled=state.getRawParameterValue("saturation_enabled"); model=state.getRawParameterValue("saturation_model"); dspParams[0]=state.getRawParameterValue("saturation_drive"); dspParams[1]=state.getRawParameterValue("saturation_mix"); dspParams[2]=state.getRawParameterValue("saturation_tone"); dspParams[3]=state.getRawParameterValue("saturation_output"); setLatencySamples(0);
  }
  static AudioProcessorValueTreeState::ParameterLayout makeLayout() {
   AudioProcessorValueTreeState::ParameterLayout p;
@@ -28,6 +28,7 @@ public:
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"saturation_mix",1},"saturation Mix",NormalisableRange<float>{0.0f,100.0f,1.0f},100.0f));
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"saturation_tone",1},"saturation Tone",NormalisableRange<float>{-100.0f,100.0f,1.0f},0.0f));
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"saturation_output",1},"saturation Trim dB",NormalisableRange<float>{-18.0f,12.0f,0.1f},0.0f));
+  p.add(std::make_unique<AudioParameterChoice>(ParameterID{"saturation_model",1},"saturation Character",StringArray{"Warm Tube","Tape character","Console character","Vintage Preamp","Modern Harmonics","Aggressive Drive"},0));
   return p;
  }
  const String getName() const override { return "LIBERTY VOCAL STUDIO"; }
@@ -57,7 +58,7 @@ public:
   for(int c=getTotalNumInputChannels();c<b.getNumChannels();++c) b.clear(c,0,b.getNumSamples());
   inGain.setTargetValue(liberty::dbToGain(inParam->load()));
   outGain.setTargetValue(liberty::dbToGain(outParam->load()));
-  std::array<float,4> values{};for(size_t k=0;k<values.size();++k)values[k]=dspParams[k]->load(std::memory_order_relaxed);kernel.configure(values.data());wet.setTargetValue(enabled->load(std::memory_order_relaxed));
+  std::array<float,4> values{};for(size_t k=0;k<values.size();++k)values[k]=dspParams[k]->load(std::memory_order_relaxed);kernel.setModel(int(model->load(std::memory_order_relaxed)));kernel.configure(values.data());wet.setTargetValue(enabled->load(std::memory_order_relaxed));
   float ip=0.f,op=0.f;
   for(int i=0;i<b.getNumSamples();++i) {
    const float a=inGain.getNextValue(), z=outGain.getNextValue();
@@ -75,7 +76,7 @@ private:
  std::atomic<float>* inParam=nullptr; std::atomic<float>* outParam=nullptr;
  SmoothedValue<float> inGain,outGain,wet;
  liberty::dsp::Kernel kernel;
- std::atomic<float>* enabled=nullptr;
+ std::atomic<float>* enabled=nullptr;std::atomic<float>* model=nullptr;
  std::array<std::atomic<float>*,4> dspParams{};
 };
 
