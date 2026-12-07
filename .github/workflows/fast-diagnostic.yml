@@ -1,0 +1,25 @@
+name: Vocal Studio fast diagnostic
+on:
+  push:
+    branches: ['dev/v0.2.14-core-master-candidate']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dsp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile independent C++ tests
+        run: |
+          c++ -std=c++20 -O2 -ISource Tests/TransitionTest.cpp -o /tmp/vocal-transition
+          c++ -std=c++20 -O2 -ISource Tests/SpectrumTest.cpp -o /tmp/vocal-spectrum
+          c++ -std=c++20 -O2 -ISource Tests/GainTest.cpp -o /tmp/vocal-gain
+          c++ -std=c++20 -O2 -ISource Tests/LayoutTest.cpp -o /tmp/vocal-layout
+      - name: Execute independent tests
+        run: |
+          /tmp/vocal-transition
+          /tmp/vocal-spectrum
+          /tmp/vocal-gain
+          /tmp/vocal-layout
