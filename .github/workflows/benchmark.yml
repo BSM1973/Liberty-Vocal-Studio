@@ -1,0 +1,36 @@
+name: Core latency benchmark
+on:
+  push:
+    branches: ['dev/v0.2.13-latency-qa']
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure macOS
+        if: runner.os == 'macOS'
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64
+      - name: Configure Windows
+        if: runner.os == 'Windows'
+        run: cmake -S . -B build -A x64
+      - name: Build benchmark
+        run: cmake --build build --config Release --target LatencyBenchmark --parallel 2
+      - name: Run benchmark
+        shell: bash
+        run: |
+          echo 'channels,sample_rate,buffer,active,reported_samples,mean_us,max_us,budget_us' > benchmark.csv
+          exe=$(find build -type f \( -name LatencyBenchmark -o -name LatencyBenchmark.exe \) | head -n 1)
+          test -n "$exe"
+          "$exe" >> benchmark.csv
+          cat benchmark.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: core-benchmark-${{ matrix.os }}
+          path: benchmark.csv
+          if-no-files-found: error
