@@ -1,5 +1,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Gain.h"
+#include "DSP/Spectrum.h"
+#include <juce_dsp/juce_dsp.h>
 #include "DSP/MacroMap.h"
 #include "DSP/gate.h"
 #include "DSP/eq.h"
@@ -21,6 +23,7 @@ class VocalProcessor final : public AudioProcessor {
 public:
  AudioProcessorValueTreeState state{*this,nullptr,"VocalStudio",makeLayout()};
  std::atomic<float> inputPeak{0}, outputPeak{0};
+ liberty::dsp::Spectrum spectrum;std::atomic<double> analyzerRate{48000.};
  VocalProcessor(): AudioProcessor(BusesProperties().withInput("Input",AudioChannelSet::stereo(),true).withOutput("Output",AudioChannelSet::stereo(),true)) {
   inParam=state.getRawParameterValue("input"); outParam=state.getRawParameterValue("output");
   enabled[0]=state.getRawParameterValue("gate_enabled");values0[0]=state.getRawParameterValue("gate_threshold");values0[1]=state.getRawParameterValue("gate_range");values0[2]=state.getRawParameterValue("gate_ratio");values0[3]=state.getRawParameterValue("gate_attack");values0[4]=state.getRawParameterValue("gate_release");
@@ -95,6 +98,7 @@ public:
   return in==out && (in==AudioChannelSet::mono() || in==AudioChannelSet::stereo());
  }
  void prepareToPlay(double sr,int) override {
+  analyzerRate.store(sr);
   kernel0.prepare(sr);wet[0].reset(sr,.02);wet[0].setCurrentAndTargetValue(enabled[0]->load());
   kernel1.prepare(sr);wet[1].reset(sr,.02);wet[1].setCurrentAndTargetValue(enabled[1]->load());
   kernel2.prepare(sr);wet[2].reset(sr,.02);wet[2].setCurrentAndTargetValue(enabled[2]->load());
@@ -128,6 +132,7 @@ public:
    auto stage=[&](auto& kernel,auto& smooth){float f[2]{frame[0],frame[1]};kernel.process(f,n);const float w=smooth.getNextValue();for(int c=0;c<n;++c)frame[c]+=w*(f[c]-frame[c]);};
    stage(kernel0,wet[0]);stage(kernel1,wet[1]);stage(kernel2,wet[2]);stage(kernel3,wet[3]);stage(kernel4,wet[4]);
    for(int c=0;c<n;++c){const float y=frame[c]*z;b.setSample(c,i,y);op=std::max(op,std::abs(y));}
+   if(n>0)spectrum.push(b.getSample(0,i));
   }
   inputPeak.store(ip,std::memory_order_relaxed); outputPeak.store(op,std::memory_order_relaxed);
  }
@@ -237,6 +242,7 @@ private:
  liberty::ui::PresetBrowser presets;
  liberty::ui::RackPage rack;
  liberty::ui::EqPage eq;
+ dsp::FFT fft{11};dsp::WindowingFunction<float> window{2048,dsp::WindowingFunction<float>::hann};std::array<float,4096> fftData{};
  liberty::ui::SpacePage space;
  liberty::ui::SettingsPage settings;
  int currentPage=0;
@@ -250,7 +256,7 @@ private:
  std::array<std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment>,6> macroAttachments;
  Slider input,output;
  std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment> a,b;
- void timerCallback() override { if(currentPage==0)repaint(); }
+ void timerCallback() override {if(currentPage==0)repaint();if(currentPage==3){std::array<float,2048> frame{};if(proc.spectrum.read(frame)){fftData.fill(0.f);for(size_t i=0;i<frame.size();++i)fftData[i]=frame[i];window.multiplyWithWindowingTable(fftData.data(),2048);fft.performFrequencyOnlyForwardTransform(fftData.data());eq.updateSpectrum(fftData.data(),proc.analyzerRate.load());}}}
  static void setup(Slider& s,Colour c) {
   s.setSliderStyle(Slider::RotaryHorizontalVerticalDrag); s.setTextBoxStyle(Slider::TextBoxBelow,false,80,20);
   s.setColour(Slider::rotarySliderFillColourId,c); s.setColour(Slider::textBoxTextColourId,c);
