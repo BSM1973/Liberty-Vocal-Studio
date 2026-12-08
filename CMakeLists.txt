@@ -128,3 +128,11 @@ target_sources(PitchCpuTest PRIVATE Tests/PitchCpuTest.cpp)
 target_compile_definitions(PitchCpuTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(PitchCpuTest PRIVATE LibertyVocalStudio juce::juce_audio_utils)
 add_test(NAME PitchCpuTest COMMAND PitchCpuTest)
+
+juce_add_console_app(PitchEnduranceTest PRODUCT_NAME "PitchEnduranceTest")
+target_sources(PitchEnduranceTest PRIVATE Tests/PitchEnduranceTest.cpp)
+target_compile_definitions(PitchEnduranceTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(PitchEnduranceTest PRIVATE LibertyVocalStudio juce::juce_audio_utils)
+add_test(NAME PitchEnduranceTest COMMAND PitchEnduranceTest)
+
+set_tests_properties(PitchEnduranceTest PROPERTIES TIMEOUT 3600)
