@@ -1,0 +1,4 @@
+#include "DSP/PitchScale.h"
+using namespace liberty::pitch;
+int main(){if(nearest(61.1f,0,Scale::Major)!=62||nearest(63.1f,0,Scale::Minor)!=63)return 1;for(int root=0;root<12;++root)for(int mode=0;mode<11;++mode)for(int n=24;n<96;++n){float m=n+.37f;int t=nearest(m,root,Scale(mode));if(!allowed(t,root,Scale(mode))||std::abs(t-m)>4)return 2;if(std::abs(midi(frequency(m))-m)>1e-4)return 3;}
+ for(double sr:{44100.,48000.,96000.,192000.}){Retune r;r.prepare(sr);float x=r.update(60.4f,0,Scale::Chromatic,1,10,int(sr*.1));if(std::abs(x+40)>.1f)return 4;x=r.update(60.4f,0,Scale::Chromatic,0,10,int(sr*.1));if(std::abs(x)>.1f)return 5;}return 0;}
