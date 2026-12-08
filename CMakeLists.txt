@@ -154,3 +154,23 @@ target_sources(FormantActiveCpuTest PRIVATE Tests/FormantActiveCpuTest.cpp)
 target_compile_definitions(FormantActiveCpuTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(FormantActiveCpuTest PRIVATE LibertyVocalStudio juce::juce_audio_utils)
 add_test(NAME FormantActiveCpuTest COMMAND FormantActiveCpuTest)
+
+juce_add_console_app(ExtendedPitchPrecisionTest PRODUCT_NAME "ExtendedPitchPrecisionTest")
+target_sources(ExtendedPitchPrecisionTest PRIVATE Tests/ExtendedPitchPrecisionTest.cpp)
+target_compile_definitions(ExtendedPitchPrecisionTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(ExtendedPitchPrecisionTest PRIVATE LibertyVocalStudio juce::juce_audio_utils)
+add_test(NAME ExtendedPitchPrecisionTest COMMAND ExtendedPitchPrecisionTest)
+
+juce_add_console_app(FormantActiveEnduranceTest PRODUCT_NAME "FormantActiveEnduranceTest")
+target_sources(FormantActiveEnduranceTest PRIVATE Tests/FormantActiveEnduranceTest.cpp)
+target_compile_definitions(FormantActiveEnduranceTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(FormantActiveEnduranceTest PRIVATE LibertyVocalStudio juce::juce_audio_utils)
+add_test(NAME FormantActiveEnduranceTest COMMAND FormantActiveEnduranceTest)
+
+juce_add_console_app(PitchEnduranceTest PRODUCT_NAME "PitchEnduranceTest")
+target_sources(PitchEnduranceTest PRIVATE Tests/PitchEnduranceTest.cpp)
+target_compile_definitions(PitchEnduranceTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(PitchEnduranceTest PRIVATE LibertyVocalStudio juce::juce_audio_utils)
+add_test(NAME PitchEnduranceTest COMMAND PitchEnduranceTest)
+
+set_tests_properties(FormantActiveEnduranceTest PitchEnduranceTest PROPERTIES TIMEOUT 3600)
