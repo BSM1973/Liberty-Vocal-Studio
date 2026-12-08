@@ -154,3 +154,7 @@ target_sources(FormantActiveCpuTest PRIVATE Tests/FormantActiveCpuTest.cpp)
 target_compile_definitions(FormantActiveCpuTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(FormantActiveCpuTest PRIVATE LibertyVocalStudio juce::juce_audio_utils)
 add_test(NAME FormantActiveCpuTest COMMAND FormantActiveCpuTest)
+
+add_executable(EqResponseTest Tests/EqResponseTest.cpp)
+target_include_directories(EqResponseTest PRIVATE Source)
+add_test(NAME EqResponseTest COMMAND EqResponseTest)
