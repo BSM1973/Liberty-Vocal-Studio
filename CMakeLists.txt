@@ -118,3 +118,13 @@ target_sources(PitchPrecision5Test PRIVATE Tests/PitchPrecision5Test.cpp)
 target_compile_definitions(PitchPrecision5Test PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(PitchPrecision5Test PRIVATE LibertyVocalStudio juce::juce_audio_utils)
 add_test(NAME PitchPrecision5Test COMMAND PitchPrecision5Test)
+
+add_executable(VoicedBlendTest Tests/VoicedBlendTest.cpp)
+target_include_directories(VoicedBlendTest PRIVATE Source)
+add_test(NAME VoicedBlendTest COMMAND VoicedBlendTest)
+
+juce_add_console_app(PitchCpuTest PRODUCT_NAME "PitchCpuTest")
+target_sources(PitchCpuTest PRIVATE Tests/PitchCpuTest.cpp)
+target_compile_definitions(PitchCpuTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(PitchCpuTest PRIVATE LibertyVocalStudio juce::juce_audio_utils)
+add_test(NAME PitchCpuTest COMMAND PitchCpuTest)
