@@ -6,8 +6,9 @@ class Kernel{
  float pd=24,decay=1.25f,size=.45f,diff=.72f,damp=.48f,w=.8f,amount=.55f,mix=.1f;int model=0;
 public:
  void prepare(double sampleRate){sr=sampleRate;for(auto& l:pre)l.prepare(sr,.21);for(auto& l:comb)l.prepare(sr,.16);for(auto& l:allpass)l.prepare(sr,.03);lp={};duck.prepare(sr);}
+ float duckReductionDb() const noexcept {return duck.reductionDb();}
  void setModel(int m){model=std::clamp(m,0,7);}
- void configure(const float* p){pd=p[0];decay=p[1];size=p[2]*.01f;diff=p[3]*.01f;damp=p[4]*.01f;w=p[5]*.01f;amount=p[6]*.01f;mix=p[7]*.01f;}
+ void configure(const float* p){pd=p[0];decay=p[1];size=p[2]*.01f;diff=p[3]*.01f;damp=p[4]*.01f;w=p[5]*.01f;amount=p[6]*.01f;mix=p[7]*.01f;duck.configure(p[8],p[9],p[10],p[11],p[12]);}
  void process(float* x,int n){if(n<1)return;const float l=x[0],r=n==2?x[1]:l;float in[2]{l,r},out[2]{};
  const float scales[]={.7f,.9f,.85f,.95f,1.15f,1.45f,.48f,1.7f},times[]={23.1f,29.7f,31.9f,37.1f,25.9f,32.3f,34.9f,41.1f};
  const float character[]={.9f,1.f,.5f,1.25f,.9f,1.1f,.75f,1.15f};
