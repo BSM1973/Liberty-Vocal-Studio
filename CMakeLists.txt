@@ -174,3 +174,7 @@ target_link_libraries(PitchEnduranceTest PRIVATE LibertyVocalStudio juce::juce_a
 add_test(NAME PitchEnduranceTest COMMAND PitchEnduranceTest)
 
 set_tests_properties(FormantActiveEnduranceTest PitchEnduranceTest PROPERTIES TIMEOUT 3600)
+
+add_executable(EqResponseTest Tests/EqResponseTest.cpp)
+target_include_directories(EqResponseTest PRIVATE Source)
+add_test(NAME EqResponseTest COMMAND EqResponseTest)
