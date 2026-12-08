@@ -118,3 +118,11 @@ target_sources(PitchPrecision5Test PRIVATE Tests/PitchPrecision5Test.cpp)
 target_compile_definitions(PitchPrecision5Test PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(PitchPrecision5Test PRIVATE LibertyVocalStudio juce::juce_audio_utils)
 add_test(NAME PitchPrecision5Test COMMAND PitchPrecision5Test)
+
+add_executable(AdaptiveEnvelopeTest Tests/AdaptiveEnvelopeTest.cpp)
+target_include_directories(AdaptiveEnvelopeTest PRIVATE Source)
+add_test(NAME AdaptiveEnvelopeTest COMMAND AdaptiveEnvelopeTest)
+
+add_executable(AdaptiveFormantShiftTest Tests/AdaptiveFormantShiftTest.cpp)
+target_include_directories(AdaptiveFormantShiftTest PRIVATE Source)
+add_test(NAME AdaptiveFormantShiftTest COMMAND AdaptiveFormantShiftTest)
