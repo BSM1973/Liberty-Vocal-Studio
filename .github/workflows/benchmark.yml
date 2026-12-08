@@ -2,6 +2,7 @@ name: Consolidated core latency benchmark
 on:
   push:
     branches: ['dev/v0.2.14-core-benchmark']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
