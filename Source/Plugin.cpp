@@ -1,5 +1,6 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Gain.h"
+#include "DSP/Space_chorus.h"
 #include "DSP/Spectrum.h"
 #include "DSP/Character.h"
 #include <juce_dsp/juce_dsp.h>
@@ -38,6 +39,7 @@ public:
   macroParam[3]=state.getRawParameterValue("macro_dynamics");
   macroParam[4]=state.getRawParameterValue("macro_color");
   macroParam[5]=state.getRawParameterValue("macro_air");
+  spaceEnabled=state.getRawParameterValue("chorus_enabled");spaceParams[0]=state.getRawParameterValue("chorus_rate");spaceParams[1]=state.getRawParameterValue("chorus_depth");spaceParams[2]=state.getRawParameterValue("chorus_width");spaceParams[3]=state.getRawParameterValue("chorus_feedback");spaceParams[4]=state.getRawParameterValue("chorus_mix");
   compModel=state.getRawParameterValue("compressor_model");satModel=state.getRawParameterValue("saturation_model");setLatencySamples(0);
  }
  static AudioProcessorValueTreeState::ParameterLayout makeLayout() {
@@ -84,13 +86,19 @@ public:
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"macro_air",1},"Air",NormalisableRange<float>{0.f,1.f,.001f},.5f));
   p.add(std::make_unique<AudioParameterChoice>(ParameterID{"compressor_model",1},"Compressor Character",StringArray{"Clean Digital","Optical","FET","VCA","Tube","Modern Vocal"},0));
   p.add(std::make_unique<AudioParameterChoice>(ParameterID{"saturation_model",1},"Saturation Character",StringArray{"Warm Tube","Tape","Console","Vintage Preamp","Modern Harmonics","Aggressive Drive"},0));
+  p.add(std::make_unique<AudioParameterBool>(ParameterID{"chorus_enabled",1},"chorus Enable",false));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"chorus_rate",1},"chorus Rate Hz",NormalisableRange<float>{0.1f,5.0f,0.01f},0.8f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"chorus_depth",1},"chorus Depth ms",NormalisableRange<float>{0.1f,8.0f,0.1f},3.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"chorus_width",1},"chorus Width %",NormalisableRange<float>{0.0f,150.0f,1.0f},100.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"chorus_feedback",1},"chorus Feedback %",NormalisableRange<float>{-50.0f,50.0f,1.0f},10.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"chorus_mix",1},"chorus Mix %",NormalisableRange<float>{0.0f,100.0f,1.0f},25.0f));
   return p;
  }
  const String getName() const override { return "LIBERTY VOCAL STUDIO"; }
  bool acceptsMidi() const override { return false; }
  bool producesMidi() const override { return false; }
  bool isMidiEffect() const override { return false; }
- double getTailLengthSeconds() const override { return 0; }
+ double getTailLengthSeconds() const override { return 0.3; }
  int getNumPrograms() override { return 1; }
  int getCurrentProgram() override { return 0; }
  void setCurrentProgram(int) override {}
@@ -101,6 +109,7 @@ public:
   return in==out && (in==AudioChannelSet::mono() || in==AudioChannelSet::stereo());
  }
  void prepareToPlay(double sr,int) override {
+  spaceKernel.prepare(sr);spaceWet.reset(sr,.02);spaceWet.setCurrentAndTargetValue(spaceEnabled->load());spaceReady=false;for(auto& sm:spaceSmooth)sm.reset(sr,.035);
   analyzerRate.store(sr);compReduction.store(0);controlCountdown=0;controlsInitialised=false;for(auto& bank:controls)for(auto& value:bank)value.reset(sr,.025);
   kernel0.prepare(sr);wet[0].reset(sr,.02);wet[0].setCurrentAndTargetValue(enabled[0]->load());
   kernel1.prepare(sr);wet[1].reset(sr,.02);wet[1].setCurrentAndTargetValue(enabled[1]->load());
@@ -130,16 +139,17 @@ public:
   auto setTargets=[&](size_t stage,const auto& values){for(size_t j=0;j<values.size();++j){auto& s=controls[stage][j];if(!controlsInitialised)s.setCurrentAndTargetValue(values[j]);else s.setTargetValue(values[j]);}};
   setTargets(0,p0);setTargets(1,p1);setTargets(2,p2);setTargets(3,p3);setTargets(4,p4);controlsInitialised=true;
   kernel3.setModel(int(compModel->load()));kernel4.setModel(int(satModel->load()));
+  spaceWet.setTargetValue(spaceEnabled->load(std::memory_order_relaxed));for(size_t j=0;j<spaceParams.size();++j){float v=spaceParams[j]->load(std::memory_order_relaxed);if(!spaceReady)spaceSmooth[j].setCurrentAndTargetValue(v);else spaceSmooth[j].setTargetValue(v);}spaceReady=true;
   float ip=0.f,op=0.f,gr=0.f;
   for(int i=0;i<b.getNumSamples();++i) {
    if(controlCountdown==0){
     auto tick=[&](size_t stage,auto& kernel){float v[8]{};for(size_t j=0;j<8;++j)v[j]=controls[stage][j].skip(16);kernel.configure(v);};
-    tick(0,kernel0);tick(1,kernel1);tick(2,kernel2);tick(3,kernel3);tick(4,kernel4);controlCountdown=16;
+    tick(0,kernel0);tick(1,kernel1);tick(2,kernel2);tick(3,kernel3);tick(4,kernel4);float sv[5]{};for(size_t j=0;j<spaceSmooth.size();++j)sv[j]=spaceSmooth[j].skip(16);spaceKernel.configure(sv);controlCountdown=16;
    }--controlCountdown;
    const float a=inGain.getNextValue(), z=outGain.getNextValue();
    const int n=std::min(2,b.getNumChannels());float frame[2]{};for(int c=0;c<n;++c){frame[c]=b.getSample(c,i)*a;ip=std::max(ip,std::abs(frame[c]));}
    auto stage=[&](auto& kernel,auto& smooth){float f[2]{frame[0],frame[1]};kernel.process(f,n);const float w=smooth.getNextValue();for(int c=0;c<n;++c)frame[c]+=w*(f[c]-frame[c]);};
-   stage(kernel0,wet[0]);stage(kernel1,wet[1]);stage(kernel2,wet[2]);stage(kernel3,wet[3]);gr=std::max(gr,kernel3.reduction()*wet[3].getCurrentValue());stage(kernel4,wet[4]);
+   stage(kernel0,wet[0]);stage(kernel1,wet[1]);stage(kernel2,wet[2]);stage(kernel3,wet[3]);gr=std::max(gr,kernel3.reduction()*wet[3].getCurrentValue());stage(kernel4,wet[4]);stage(spaceKernel,spaceWet);
    for(int c=0;c<n;++c){const float y=frame[c]*z;b.setSample(c,i,y);op=std::max(op,std::abs(y));}
    if(n>0)spectrum.push(b.getSample(0,i));
   }
@@ -151,7 +161,8 @@ public:
  void setStateInformation(const void* d,int n) override { if(auto xml=getXmlFromBinary(d,n)) if(xml->hasTagName(state.state.getType())) state.replaceState(ValueTree::fromXml(*xml)); }
 private:
  std::atomic<float>* inParam=nullptr; std::atomic<float>* outParam=nullptr;
- SmoothedValue<float> inGain,outGain;
+ SmoothedValue<float> inGain,outGain,spaceWet;
+ liberty::space::chorus::Kernel spaceKernel;std::atomic<float>* spaceEnabled=nullptr;std::array<std::atomic<float>*,5> spaceParams{};std::array<SmoothedValue<float>,5> spaceSmooth;bool spaceReady=false;
  std::array<SmoothedValue<float>,5> wet;
  std::array<std::array<SmoothedValue<float>,8>,5> controls;
  int controlCountdown=0;bool controlsInitialised=false;
