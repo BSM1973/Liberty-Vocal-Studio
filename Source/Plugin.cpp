@@ -1,5 +1,6 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Gain.h"
+#include "DSP/PitchDetector.h"
 #include "DSP/Space_doubler.h"
 #include "DSP/Space_chorus.h"
 #include "DSP/Space_delay.h"
@@ -28,6 +29,7 @@ using namespace juce;
 class VocalProcessor final : public AudioProcessor {
 public:
  AudioProcessorValueTreeState state{*this,nullptr,"VocalStudio",makeLayout()};
+ liberty::pitch::Mailbox pitchMailbox;
  std::atomic<float> inputPeak{0}, outputPeak{0},compReduction{0},delayReduction{0},reverbReduction{0};
  liberty::dsp::Spectrum spectrum;std::atomic<double> analyzerRate{48000.};
  VocalProcessor(): AudioProcessor(BusesProperties().withInput("Input",AudioChannelSet::stereo(),true).withOutput("Output",AudioChannelSet::stereo(),true)) {
@@ -156,7 +158,7 @@ public:
   return (in==AudioChannelSet::mono() && (out==AudioChannelSet::mono() || out==AudioChannelSet::stereo())) || (in==AudioChannelSet::stereo() && out==AudioChannelSet::stereo());
  }
  void prepareToPlay(double sr,int) override {
-  doublerKernel.prepare(sr);chorusKernel.prepare(sr);delayKernel.prepare(sr);reverbKernel.prepare(sr);spaceReady=false;delayReduction.store(0);reverbReduction.store(0);for(size_t i=0;i<4;++i){spaceWet[i].reset(sr,.02);spaceWet[i].setCurrentAndTargetValue(spaceEnabled[i]->load());for(auto& s:spaceSmooth[i])s.reset(sr,.035);}
+  pitchMailbox.prepare(sr);doublerKernel.prepare(sr);chorusKernel.prepare(sr);delayKernel.prepare(sr);reverbKernel.prepare(sr);spaceReady=false;delayReduction.store(0);reverbReduction.store(0);for(size_t i=0;i<4;++i){spaceWet[i].reset(sr,.02);spaceWet[i].setCurrentAndTargetValue(spaceEnabled[i]->load());for(auto& s:spaceSmooth[i])s.reset(sr,.035);}
   analyzerRate.store(sr);compReduction.store(0);controlCountdown=0;controlsInitialised=false;for(auto& bank:controls)for(auto& value:bank)value.reset(sr,.025);
   kernel0.prepare(sr);wet[0].reset(sr,.02);wet[0].setCurrentAndTargetValue(enabled[0]->load());
   kernel1.prepare(sr);wet[1].reset(sr,.02);wet[1].setCurrentAndTargetValue(enabled[1]->load());
@@ -200,6 +202,7 @@ public:
    const int n=std::min(2,b.getNumChannels());float frame[2]{};for(int c=0;c<n;++c){frame[c]=b.getSample(getTotalNumInputChannels()==1?0:c,i)*a;ip=std::max(ip,std::abs(frame[c]));}
    auto stage=[&](auto& kernel,auto& smooth){float f[2]{frame[0],frame[1]};kernel.process(f,n);const float w=smooth.getNextValue();for(int c=0;c<n;++c)frame[c]+=w*(f[c]-frame[c]);};
    stage(kernel0,wet[0]);stage(kernel1,wet[1]);stage(kernel2,wet[2]);stage(kernel3,wet[3]);gr=std::max(gr,kernel3.reduction()*wet[3].getCurrentValue());stage(kernel4,wet[4]);
+   if(n>0)pitchMailbox.push(frame[0]);
    const float dry[2]{frame[0],frame[1]};const float detector=std::max(std::abs(dry[0]),std::abs(dry[1]));
    auto addReturn=[&](auto& kernel,size_t index){float f[2]{dry[0],dry[1]};if constexpr(requires{kernel.process(f,n,detector);})kernel.process(f,n,detector);else kernel.process(f,n);float w=spaceWet[index].getNextValue();for(int c=0;c<n;++c)frame[c]+=w*(f[c]-dry[c]);};
    addReturn(doublerKernel,0);addReturn(chorusKernel,1);addReturn(delayKernel,2);addReturn(reverbKernel,3);
@@ -306,6 +309,7 @@ public:
   text(g,"Input / Output",{1112,321,340,42},30,0xfff2effa,true);
   meter(g,"Input Peak",proc.inputPeak.load(),390);
   meter(g,"Output Peak",proc.outputPeak.load(),448);text(g,"Comp Reduction",{1112,507,205,26},15,0xffaaa7bd,true);float gr=proc.compReduction.load();text(g,String(gr,1)+" dB",{1340,507,108,26},15,0xfff1b67c,false);for(int i=0;i<20;++i){g.setColour(Colour(i<jlimit(0,20,int(gr/24.f*20))?0xfff1b67c:0xff303446));g.fillRect(1112.f+i*16.8f,537.f,14.f,10.f);}
+  text(g,pitchEstimate.hz>0?"Pitch "+String(pitchEstimate.hz,1)+" Hz":"Pitch / no voiced signal",{1112,568,340,28},15,0xffb58af6,true);
   text(g,"INPUT GAIN",{1150,685,140,35},15,0xff70d9f0,true);
   text(g,"OUTPUT GAIN",{1300,685,140,35},15,0xfff69ac6,true);
   }
@@ -335,7 +339,8 @@ private:
  std::array<std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment>,8> macroAttachments;
  Slider input,output;
  std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment> a,b;
- void timerCallback() override {if(currentPage==0)repaint();if(currentPage==4)space.repaint();if(currentPage==3){std::array<float,2048> frame{};if(proc.spectrum.read(frame)){fftData.fill(0.f);for(size_t i=0;i<frame.size();++i)fftData[i]=frame[i];window.multiplyWithWindowingTable(fftData.data(),2048);fft.performFrequencyOnlyForwardTransform(fftData.data());eq.updateSpectrum(fftData.data(),proc.analyzerRate.load());}}}
+ liberty::pitch::Estimate pitchEstimate{};
+ void timerCallback() override {if(currentPage==0){std::array<float,768> f{};double rate=0;if(proc.pitchMailbox.read(f,rate))pitchEstimate=liberty::pitch::detect(f.data(),int(f.size()),rate);repaint();}if(currentPage==4)space.repaint();if(currentPage==3){std::array<float,2048> frame{};if(proc.spectrum.read(frame)){fftData.fill(0.f);for(size_t i=0;i<frame.size();++i)fftData[i]=frame[i];window.multiplyWithWindowingTable(fftData.data(),2048);fft.performFrequencyOnlyForwardTransform(fftData.data());eq.updateSpectrum(fftData.data(),proc.analyzerRate.load());}}}
  static void setup(Slider& s,Colour c) {
   s.setSliderStyle(Slider::RotaryHorizontalVerticalDrag); s.setTextBoxStyle(Slider::TextBoxBelow,false,80,20);
   s.setColour(Slider::rotarySliderFillColourId,c); s.setColour(Slider::textBoxTextColourId,c);
