@@ -1,6 +1,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Gain.h"
 #include "DSP/RollingPitch.h"
+#include "DSP/MidiTargets.h"
 #include "DSP/PitchShift.h"
 #include "DSP/MusicalCorrection.h"
 #include "DSP/Space_doubler.h"
@@ -55,7 +56,7 @@ public:
   spaceEnabled[2]=state.getRawParameterValue("delay_enabled");spaceParams[2][0]=state.getRawParameterValue("delay_time");spaceParams[2][1]=state.getRawParameterValue("delay_feedback");spaceParams[2][2]=state.getRawParameterValue("delay_lowcut");spaceParams[2][3]=state.getRawParameterValue("delay_highcut");spaceParams[2][4]=state.getRawParameterValue("delay_width");spaceParams[2][5]=state.getRawParameterValue("delay_duck");spaceParams[2][6]=state.getRawParameterValue("delay_mix");spaceParams[2][7]=state.getRawParameterValue("delay_duck_threshold");spaceParams[2][8]=state.getRawParameterValue("delay_duck_range");spaceParams[2][9]=state.getRawParameterValue("delay_duck_attack");spaceParams[2][10]=state.getRawParameterValue("delay_duck_release");spaceParams[2][11]=state.getRawParameterValue("delay_duck_hold");
   spaceEnabled[3]=state.getRawParameterValue("reverb_enabled");spaceParams[3][0]=state.getRawParameterValue("reverb_predelay");spaceParams[3][1]=state.getRawParameterValue("reverb_decay");spaceParams[3][2]=state.getRawParameterValue("reverb_size");spaceParams[3][3]=state.getRawParameterValue("reverb_diffusion");spaceParams[3][4]=state.getRawParameterValue("reverb_damping");spaceParams[3][5]=state.getRawParameterValue("reverb_width");spaceParams[3][6]=state.getRawParameterValue("reverb_duck");spaceParams[3][7]=state.getRawParameterValue("reverb_mix");spaceParams[3][8]=state.getRawParameterValue("reverb_duck_threshold");spaceParams[3][9]=state.getRawParameterValue("reverb_duck_range");spaceParams[3][10]=state.getRawParameterValue("reverb_duck_attack");spaceParams[3][11]=state.getRawParameterValue("reverb_duck_release");spaceParams[3][12]=state.getRawParameterValue("reverb_duck_hold");
   delayModel=state.getRawParameterValue("delay_model");reverbModel=state.getRawParameterValue("reverb_model");
-  pitchAnalysis=state.getRawParameterValue("pitch_analysis_enabled");
+  pitchAnalysis=state.getRawParameterValue("pitch_analysis_enabled");pitchMidi=state.getRawParameterValue("pitch_midi_target");
   pitchStudio=state.getRawParameterValue("pitch_studio");pitchRoot=state.getRawParameterValue("pitch_root");pitchScale=state.getRawParameterValue("pitch_scale");pitchTuning=state.getRawParameterValue("pitch_tuning");pitchAmount=state.getRawParameterValue("pitch_amount");pitchSpeed=state.getRawParameterValue("pitch_speed");pitchHuman=state.getRawParameterValue("pitch_humanize");pitchMode=state.getRawParameterValue("pitch_mode");
   compModel=state.getRawParameterValue("compressor_model");satModel=state.getRawParameterValue("saturation_model");setLatencySamples(0);
  }
@@ -156,10 +157,11 @@ public:
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"pitch_amount",1},"Pitch Amount %",NormalisableRange<float>{0.0f,100.0f,1.0f},75.0f));
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"pitch_speed",1},"Pitch Retune ms",NormalisableRange<float>{0.1f,150.0f,0.1f},35.0f));
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"pitch_humanize",1},"Pitch Humanize %",NormalisableRange<float>{0.0f,100.0f,1.0f},50.0f));
+  p.add(std::make_unique<AudioParameterBool>(ParameterID{"pitch_midi_target",1},"Pitch MIDI Target",false));
   return p;
  }
  const String getName() const override { return "LIBERTY VOCAL STUDIO"; }
- bool acceptsMidi() const override { return false; }
+ bool acceptsMidi() const override { return true; }
  bool producesMidi() const override { return false; }
  bool isMidiEffect() const override { return false; }
  double getTailLengthSeconds() const override { return 100.; }
@@ -173,7 +175,7 @@ public:
   return (in==AudioChannelSet::mono() && (out==AudioChannelSet::mono() || out==AudioChannelSet::stereo())) || (in==AudioChannelSet::stereo() && out==AudioChannelSet::stereo());
  }
  void prepareToPlay(double sr,int) override {
-  studioActive=pitchStudio->load()>.5f;pitchShifter.prepare(sr);correction.prepare(sr);pitchRatio.reset(sr,.015);pitchRatio.setCurrentAndTargetValue(1.f);pitchElapsed=0;
+  midiTargets.reset();studioActive=pitchStudio->load()>.5f;pitchShifter.prepare(sr);correction.prepare(sr);pitchRatio.reset(sr,.015);pitchRatio.setCurrentAndTargetValue(1.f);pitchElapsed=0;
   registerTracker.reset();targetNote.store(-1);vocalRange.store(0);pitchCents.store(0);rollingPitch.prepare(sr);pitchWasOn=false;detectedHz.store(0);pitchConfidence.store(0);doublerKernel.prepare(sr);chorusKernel.prepare(sr);delayKernel.prepare(sr);reverbKernel.prepare(sr);spaceReady=false;delayReduction.store(0);reverbReduction.store(0);for(size_t i=0;i<4;++i){spaceWet[i].reset(sr,.02);spaceWet[i].setCurrentAndTargetValue(spaceEnabled[i]->load());for(auto& s:spaceSmooth[i])s.reset(sr,.035);}
   analyzerRate.store(sr);compReduction.store(0);controlCountdown=0;controlsInitialised=false;for(auto& bank:controls)for(auto& value:bank)value.reset(sr,.025);
   kernel0.prepare(sr);wet[0].reset(sr,.02);wet[0].setCurrentAndTargetValue(enabled[0]->load());
@@ -187,7 +189,8 @@ public:
   inputPeak.store(0); outputPeak.store(0); setLatencySamples(studioActive?int(std::round(pitchShifter.referenceDelaySamples())):0);
  }
  void releaseResources() override {}
- void processBlock(AudioBuffer<float>& b,MidiBuffer&) override {
+ void processBlock(AudioBuffer<float>& b,MidiBuffer& midi) override {
+  auto event=midi.begin();const auto end=midi.end();const bool midiOn=pitchMidi->load(std::memory_order_relaxed)>.5f;
   ScopedNoDenormals noDenormals;
   for(int c=getTotalNumInputChannels();c<b.getNumChannels();++c) b.clear(c,0,b.getNumSamples());
   inGain.setTargetValue(liberty::dbToGain(inParam->load()));
@@ -216,10 +219,11 @@ public:
     tick(0,kernel0);tick(1,kernel1);tick(2,kernel2);tick(3,kernel3);tick(4,kernel4);float spatial[4][13]{};for(size_t j=0;j<4;++j)for(size_t k=0;k<13;++k)spatial[j][k]=spaceSmooth[j][k].skip(16);doublerKernel.configure(spatial[0]);chorusKernel.configure(spatial[1]);delayKernel.configure(spatial[2]);reverbKernel.configure(spatial[3]);controlCountdown=16;
    }--controlCountdown;
    const float a=inGain.getNextValue(), z=outGain.getNextValue();
+   while(event!=end&&(*event).samplePosition<=i){auto msg=(*event).getMessage();if(msg.isNoteOn())midiTargets.on(msg.getChannel(),msg.getNoteNumber());else if(msg.isNoteOff())midiTargets.off(msg.getChannel(),msg.getNoteNumber());else if(msg.isAllNotesOff()||msg.isAllSoundOff())midiTargets.clear(msg.getChannel());++event;}
    const int n=std::min(2,b.getNumChannels());float frame[2]{};for(int c=0;c<n;++c){frame[c]=b.getSample(getTotalNumInputChannels()==1?0:c,i)*a;ip=std::max(ip,std::abs(frame[c]));}
    auto stage=[&](auto& kernel,auto& smooth){float f[2]{frame[0],frame[1]};kernel.process(f,n);const float w=smooth.getNextValue();for(int c=0;c<n;++c)frame[c]+=w*(f[c]-frame[c]);};
    stage(kernel0,wet[0]);stage(kernel1,wet[1]);stage(kernel2,wet[2]);stage(kernel3,wet[3]);gr=std::max(gr,kernel3.reduction()*wet[3].getCurrentValue());stage(kernel4,wet[4]);
-   if(pitchOn&&n>0){++pitchElapsed;if(rollingPitch.push(frame[0])){auto e=rollingPitch.result();detectedHz.store(e.hz,std::memory_order_relaxed);pitchConfidence.store(e.confidence,std::memory_order_relaxed);vocalRange.store(int(registerTracker.update(e.hz,e.confidence)));if(studioActive){float cents=correction.update(e.hz,e.confidence,int(pitchRoot->load()),liberty::pitch::Scale(int(pitchScale->load())),pitchTuning->load(),pitchAmount->load()*.01f,pitchSpeed->load(),pitchHuman->load()*.01f,int(pitchMode->load()),pitchElapsed);pitchCents.store(cents);targetNote.store(correction.note());pitchRatio.setTargetValue(std::exp2(cents/1200.f));}pitchElapsed=0;}}
+   if(pitchOn&&n>0){++pitchElapsed;if(rollingPitch.push(frame[0])){auto e=rollingPitch.result();detectedHz.store(e.hz,std::memory_order_relaxed);pitchConfidence.store(e.confidence,std::memory_order_relaxed);vocalRange.store(int(registerTracker.update(e.hz,e.confidence)));if(studioActive){float cents=correction.update(e.hz,e.confidence,int(pitchRoot->load()),liberty::pitch::Scale(int(pitchScale->load())),pitchTuning->load(),pitchAmount->load()*.01f,pitchSpeed->load(),pitchHuman->load()*.01f,int(pitchMode->load()),pitchElapsed,midiOn?midiTargets.note():-1);pitchCents.store(cents);targetNote.store(correction.note());pitchRatio.setTargetValue(std::exp2(cents/1200.f));}pitchElapsed=0;}}
    if(studioActive){pitchShifter.setRatio(pitchRatio.getNextValue());pitchShifter.process(frame,n);}
    const float dry[2]{frame[0],frame[1]};const float detector=std::max(std::abs(dry[0]),std::abs(dry[1]));
    auto addReturn=[&](auto& kernel,size_t index){float f[2]{dry[0],dry[1]};if constexpr(requires{kernel.process(f,n,detector);})kernel.process(f,n,detector);else kernel.process(f,n);float w=spaceWet[index].getNextValue();for(int c=0;c<n;++c)frame[c]+=w*(f[c]-dry[c]);};
@@ -235,7 +239,7 @@ public:
  void setStateInformation(const void* d,int n) override { if(auto xml=getXmlFromBinary(d,n)) if(xml->hasTagName(state.state.getType())) state.replaceState(ValueTree::fromXml(*xml)); }
 private:
  std::atomic<float>* inParam=nullptr; std::atomic<float>* outParam=nullptr;
- liberty::pitch::GrainShift pitchShifter;liberty::pitch::MusicalCorrection correction;SmoothedValue<float> pitchRatio;bool studioActive=false;int pitchElapsed=0;
+ liberty::pitch::MidiTargets midiTargets;std::atomic<float>* pitchMidi=nullptr;liberty::pitch::GrainShift pitchShifter;liberty::pitch::MusicalCorrection correction;SmoothedValue<float> pitchRatio;bool studioActive=false;int pitchElapsed=0;
  std::atomic<float>* pitchStudio=nullptr;std::atomic<float>* pitchRoot=nullptr;std::atomic<float>* pitchScale=nullptr;std::atomic<float>* pitchTuning=nullptr;std::atomic<float>* pitchAmount=nullptr;std::atomic<float>* pitchSpeed=nullptr;std::atomic<float>* pitchHuman=nullptr;std::atomic<float>* pitchMode=nullptr;
  liberty::pitch::RegisterTracker registerTracker;liberty::pitch::RollingDetector rollingPitch;std::atomic<float>* pitchAnalysis=nullptr;bool pitchWasOn=false;
  SmoothedValue<float> inGain,outGain;

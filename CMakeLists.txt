@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(LibertyVocalStudio VERSION 0.4.8 LANGUAGES C CXX)
+project(LibertyVocalStudio VERSION 0.4.11 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 include(FetchContent)
@@ -17,7 +17,7 @@ juce_add_plugin(LibertyVocalStudio
   PRODUCT_NAME "LIBERTY VOCAL STUDIO"
   FORMATS ${formats}
   IS_SYNTH FALSE
-  NEEDS_MIDI_INPUT FALSE
+  NEEDS_MIDI_INPUT TRUE
   NEEDS_MIDI_OUTPUT FALSE
   IS_MIDI_EFFECT FALSE
   COPY_PLUGIN_AFTER_BUILD FALSE)
@@ -88,3 +88,13 @@ target_sources(PitchModeTest PRIVATE Tests/PitchModeTest.cpp)
 target_compile_definitions(PitchModeTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(PitchModeTest PRIVATE LibertyVocalStudio juce::juce_audio_utils)
 add_test(NAME PitchModeTest COMMAND PitchModeTest)
+
+add_executable(MidiTargetTest Tests/MidiTargetTest.cpp)
+target_include_directories(MidiTargetTest PRIVATE Source)
+add_test(NAME MidiTargetTest COMMAND MidiTargetTest)
+
+juce_add_console_app(PitchAutomationTest PRODUCT_NAME "PitchAutomationTest")
+target_sources(PitchAutomationTest PRIVATE Tests/PitchAutomationTest.cpp)
+target_compile_definitions(PitchAutomationTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(PitchAutomationTest PRIVATE LibertyVocalStudio juce::juce_audio_utils)
+add_test(NAME PitchAutomationTest COMMAND PitchAutomationTest)
