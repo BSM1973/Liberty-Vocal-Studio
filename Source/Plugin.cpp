@@ -1,5 +1,6 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Gain.h"
+#include "DSP/RollingPitch.h"
 #include "DSP/Space_doubler.h"
 #include "DSP/Space_chorus.h"
 #include "DSP/Space_delay.h"
@@ -28,6 +29,7 @@ using namespace juce;
 class VocalProcessor final : public AudioProcessor {
 public:
  AudioProcessorValueTreeState state{*this,nullptr,"VocalStudio",makeLayout()};
+ std::atomic<float> detectedHz{0},pitchConfidence{0};
  std::atomic<float> inputPeak{0}, outputPeak{0},compReduction{0},delayReduction{0},reverbReduction{0};
  liberty::dsp::Spectrum spectrum;std::atomic<double> analyzerRate{48000.};
  VocalProcessor(): AudioProcessor(BusesProperties().withInput("Input",AudioChannelSet::stereo(),true).withOutput("Output",AudioChannelSet::stereo(),true)) {
@@ -49,6 +51,7 @@ public:
   spaceEnabled[2]=state.getRawParameterValue("delay_enabled");spaceParams[2][0]=state.getRawParameterValue("delay_time");spaceParams[2][1]=state.getRawParameterValue("delay_feedback");spaceParams[2][2]=state.getRawParameterValue("delay_lowcut");spaceParams[2][3]=state.getRawParameterValue("delay_highcut");spaceParams[2][4]=state.getRawParameterValue("delay_width");spaceParams[2][5]=state.getRawParameterValue("delay_duck");spaceParams[2][6]=state.getRawParameterValue("delay_mix");spaceParams[2][7]=state.getRawParameterValue("delay_duck_threshold");spaceParams[2][8]=state.getRawParameterValue("delay_duck_range");spaceParams[2][9]=state.getRawParameterValue("delay_duck_attack");spaceParams[2][10]=state.getRawParameterValue("delay_duck_release");spaceParams[2][11]=state.getRawParameterValue("delay_duck_hold");
   spaceEnabled[3]=state.getRawParameterValue("reverb_enabled");spaceParams[3][0]=state.getRawParameterValue("reverb_predelay");spaceParams[3][1]=state.getRawParameterValue("reverb_decay");spaceParams[3][2]=state.getRawParameterValue("reverb_size");spaceParams[3][3]=state.getRawParameterValue("reverb_diffusion");spaceParams[3][4]=state.getRawParameterValue("reverb_damping");spaceParams[3][5]=state.getRawParameterValue("reverb_width");spaceParams[3][6]=state.getRawParameterValue("reverb_duck");spaceParams[3][7]=state.getRawParameterValue("reverb_mix");spaceParams[3][8]=state.getRawParameterValue("reverb_duck_threshold");spaceParams[3][9]=state.getRawParameterValue("reverb_duck_range");spaceParams[3][10]=state.getRawParameterValue("reverb_duck_attack");spaceParams[3][11]=state.getRawParameterValue("reverb_duck_release");spaceParams[3][12]=state.getRawParameterValue("reverb_duck_hold");
   delayModel=state.getRawParameterValue("delay_model");reverbModel=state.getRawParameterValue("reverb_model");
+  pitchAnalysis=state.getRawParameterValue("pitch_analysis_enabled");
   compModel=state.getRawParameterValue("compressor_model");satModel=state.getRawParameterValue("saturation_model");setLatencySamples(0);
  }
  static AudioProcessorValueTreeState::ParameterLayout makeLayout() {
@@ -139,6 +142,7 @@ public:
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"reverb_duck_hold",1},"reverb Ducking Hold ms",NormalisableRange<float>{0.0f,250.0f,1.0f},25.0f));
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"macro_width",1},"Width",NormalisableRange<float>{0.f,1.f,.001f},.5f));
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"macro_space",1},"Space",NormalisableRange<float>{0.f,1.f,.001f},.5f));
+  p.add(std::make_unique<AudioParameterBool>(ParameterID{"pitch_analysis_enabled",1},"Pitch Analysis QA",false));
   return p;
  }
  const String getName() const override { return "LIBERTY VOCAL STUDIO"; }
@@ -156,7 +160,7 @@ public:
   return (in==AudioChannelSet::mono() && (out==AudioChannelSet::mono() || out==AudioChannelSet::stereo())) || (in==AudioChannelSet::stereo() && out==AudioChannelSet::stereo());
  }
  void prepareToPlay(double sr,int) override {
-  doublerKernel.prepare(sr);chorusKernel.prepare(sr);delayKernel.prepare(sr);reverbKernel.prepare(sr);spaceReady=false;delayReduction.store(0);reverbReduction.store(0);for(size_t i=0;i<4;++i){spaceWet[i].reset(sr,.02);spaceWet[i].setCurrentAndTargetValue(spaceEnabled[i]->load());for(auto& s:spaceSmooth[i])s.reset(sr,.035);}
+  rollingPitch.prepare(sr);pitchWasOn=false;detectedHz.store(0);pitchConfidence.store(0);doublerKernel.prepare(sr);chorusKernel.prepare(sr);delayKernel.prepare(sr);reverbKernel.prepare(sr);spaceReady=false;delayReduction.store(0);reverbReduction.store(0);for(size_t i=0;i<4;++i){spaceWet[i].reset(sr,.02);spaceWet[i].setCurrentAndTargetValue(spaceEnabled[i]->load());for(auto& s:spaceSmooth[i])s.reset(sr,.035);}
   analyzerRate.store(sr);compReduction.store(0);controlCountdown=0;controlsInitialised=false;for(auto& bank:controls)for(auto& value:bank)value.reset(sr,.025);
   kernel0.prepare(sr);wet[0].reset(sr,.02);wet[0].setCurrentAndTargetValue(enabled[0]->load());
   kernel1.prepare(sr);wet[1].reset(sr,.02);wet[1].setCurrentAndTargetValue(enabled[1]->load());
@@ -190,6 +194,7 @@ public:
   const float widthMacro=m(6),spaceMacro=m(7);const size_t widthIndices[]={4,2,4,5},mixIndices[]={5,4,6,7};
   for(size_t i=0;i<4;++i){targets[i][widthIndices[i]]=std::clamp(targets[i][widthIndices[i]]*2.f*widthMacro,0.f,150.f);targets[i][mixIndices[i]]=std::clamp(targets[i][mixIndices[i]]*2.f*spaceMacro,0.f,100.f);for(size_t j=0;j<13;++j){if(!spaceReady)spaceSmooth[i][j].setCurrentAndTargetValue(targets[i][j]);else spaceSmooth[i][j].setTargetValue(targets[i][j]);}}spaceReady=true;
   delayKernel.setModel(int(delayModel->load()));reverbKernel.setModel(int(reverbModel->load()));
+  const bool pitchOn=pitchAnalysis->load(std::memory_order_relaxed)>.5f;if(pitchOn&&!pitchWasOn)rollingPitch.prepare(analyzerRate.load());if(!pitchOn&&pitchWasOn){detectedHz.store(0);pitchConfidence.store(0);}pitchWasOn=pitchOn;
   float ip=0.f,op=0.f,gr=0.f;
   for(int i=0;i<b.getNumSamples();++i) {
    if(controlCountdown==0){
@@ -200,6 +205,7 @@ public:
    const int n=std::min(2,b.getNumChannels());float frame[2]{};for(int c=0;c<n;++c){frame[c]=b.getSample(getTotalNumInputChannels()==1?0:c,i)*a;ip=std::max(ip,std::abs(frame[c]));}
    auto stage=[&](auto& kernel,auto& smooth){float f[2]{frame[0],frame[1]};kernel.process(f,n);const float w=smooth.getNextValue();for(int c=0;c<n;++c)frame[c]+=w*(f[c]-frame[c]);};
    stage(kernel0,wet[0]);stage(kernel1,wet[1]);stage(kernel2,wet[2]);stage(kernel3,wet[3]);gr=std::max(gr,kernel3.reduction()*wet[3].getCurrentValue());stage(kernel4,wet[4]);
+   if(pitchOn&&n>0&&rollingPitch.push(frame[0])){auto e=rollingPitch.result();detectedHz.store(e.hz,std::memory_order_relaxed);pitchConfidence.store(e.confidence,std::memory_order_relaxed);}
    const float dry[2]{frame[0],frame[1]};const float detector=std::max(std::abs(dry[0]),std::abs(dry[1]));
    auto addReturn=[&](auto& kernel,size_t index){float f[2]{dry[0],dry[1]};if constexpr(requires{kernel.process(f,n,detector);})kernel.process(f,n,detector);else kernel.process(f,n);float w=spaceWet[index].getNextValue();for(int c=0;c<n;++c)frame[c]+=w*(f[c]-dry[c]);};
    addReturn(doublerKernel,0);addReturn(chorusKernel,1);addReturn(delayKernel,2);addReturn(reverbKernel,3);
@@ -214,6 +220,7 @@ public:
  void setStateInformation(const void* d,int n) override { if(auto xml=getXmlFromBinary(d,n)) if(xml->hasTagName(state.state.getType())) state.replaceState(ValueTree::fromXml(*xml)); }
 private:
  std::atomic<float>* inParam=nullptr; std::atomic<float>* outParam=nullptr;
+ liberty::pitch::RollingDetector rollingPitch;std::atomic<float>* pitchAnalysis=nullptr;bool pitchWasOn=false;
  SmoothedValue<float> inGain,outGain;
  std::array<SmoothedValue<float>,5> wet;
  std::array<std::array<SmoothedValue<float>,8>,5> controls;
@@ -306,6 +313,7 @@ public:
   text(g,"Input / Output",{1112,321,340,42},30,0xfff2effa,true);
   meter(g,"Input Peak",proc.inputPeak.load(),390);
   meter(g,"Output Peak",proc.outputPeak.load(),448);text(g,"Comp Reduction",{1112,507,205,26},15,0xffaaa7bd,true);float gr=proc.compReduction.load();text(g,String(gr,1)+" dB",{1340,507,108,26},15,0xfff1b67c,false);for(int i=0;i<20;++i){g.setColour(Colour(i<jlimit(0,20,int(gr/24.f*20))?0xfff1b67c:0xff303446));g.fillRect(1112.f+i*16.8f,537.f,14.f,10.f);}
+  text(g,proc.detectedHz.load()>0?"Pitch "+String(proc.detectedHz.load(),1)+" Hz":"Pitch analysis / no voiced signal",{1112,568,340,28},15,0xffb58af6,true);
   text(g,"INPUT GAIN",{1150,685,140,35},15,0xff70d9f0,true);
   text(g,"OUTPUT GAIN",{1300,685,140,35},15,0xfff69ac6,true);
   }
