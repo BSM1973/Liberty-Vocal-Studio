@@ -142,3 +142,11 @@ target_sources(NativeFormantTest PRIVATE Tests/NativeFormantTest.cpp)
 target_compile_definitions(NativeFormantTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(NativeFormantTest PRIVATE LibertyVocalStudio juce::juce_audio_utils)
 add_test(NAME NativeFormantTest COMMAND NativeFormantTest)
+
+juce_add_console_app(FormantActiveEnduranceTest PRODUCT_NAME "FormantActiveEnduranceTest")
+target_sources(FormantActiveEnduranceTest PRIVATE Tests/FormantActiveEnduranceTest.cpp)
+target_compile_definitions(FormantActiveEnduranceTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(FormantActiveEnduranceTest PRIVATE LibertyVocalStudio juce::juce_audio_utils)
+add_test(NAME FormantActiveEnduranceTest COMMAND FormantActiveEnduranceTest)
+
+set_tests_properties(FormantActiveEnduranceTest PROPERTIES TIMEOUT 3600)
