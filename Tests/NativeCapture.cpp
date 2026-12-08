@@ -29,7 +29,7 @@ int main(int argc,char** argv){
   if(!click(*editor,"Easy")||!click(*editor,"Home")||!capture(*editor,folder,"easy-home-"+String(width)))return 5;
   if(!click(*editor,"Presets")||!capture(*editor,folder,"easy-presets-"+String(width)))return 6;
   if(!click(*editor,"Pro"))return 7;
-  const std::array<const char*,6> pages{"Home","Presets","FX Rack","Vocal EQ","Space & Width","Settings"};
+  const std::array<const char*,7> pages{"Home","Presets","FX Rack","Vocal EQ","Space & Width","Settings","Vocal Pitch"};
   for(size_t i=0;i<pages.size();++i)if(!click(*editor,pages[i])||!capture(*editor,folder,"pro-"+String(int(i))+"-"+String(width)))return 8;
  }
  editor.reset();p->releaseResources();return 0;

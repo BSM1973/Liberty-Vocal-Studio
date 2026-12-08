@@ -20,6 +20,8 @@
 #include "UI/Layout.h"
 #include "UI/RotaryLook.h"
 #include "UI/SettingsPage.h"
+#include "UI/PitchPage.h"
+#include "DSP/VocalRegister.h"
 #include "UI/PresetBrowser.h"
 #include "UI/RackPage.h"
 #include "UI/EqPage.h"
@@ -31,7 +33,7 @@ using namespace juce;
 class VocalProcessor final : public AudioProcessor {
 public:
  AudioProcessorValueTreeState state{*this,nullptr,"VocalStudio",makeLayout()};
- std::atomic<float> detectedHz{0},pitchConfidence{0};
+ std::atomic<float> detectedHz{0},pitchConfidence{0},pitchCents{0};std::atomic<int> targetNote{-1},vocalRange{0};
  std::atomic<float> inputPeak{0}, outputPeak{0},compReduction{0},delayReduction{0},reverbReduction{0};
  liberty::dsp::Spectrum spectrum;std::atomic<double> analyzerRate{48000.};
  VocalProcessor(): AudioProcessor(BusesProperties().withInput("Input",AudioChannelSet::stereo(),true).withOutput("Output",AudioChannelSet::stereo(),true)) {
@@ -172,7 +174,7 @@ public:
  }
  void prepareToPlay(double sr,int) override {
   studioActive=pitchStudio->load()>.5f;pitchShifter.prepare(sr);correction.prepare(sr);pitchRatio.reset(sr,.015);pitchRatio.setCurrentAndTargetValue(1.f);pitchElapsed=0;
-  rollingPitch.prepare(sr);pitchWasOn=false;detectedHz.store(0);pitchConfidence.store(0);doublerKernel.prepare(sr);chorusKernel.prepare(sr);delayKernel.prepare(sr);reverbKernel.prepare(sr);spaceReady=false;delayReduction.store(0);reverbReduction.store(0);for(size_t i=0;i<4;++i){spaceWet[i].reset(sr,.02);spaceWet[i].setCurrentAndTargetValue(spaceEnabled[i]->load());for(auto& s:spaceSmooth[i])s.reset(sr,.035);}
+  registerTracker.reset();targetNote.store(-1);vocalRange.store(0);pitchCents.store(0);rollingPitch.prepare(sr);pitchWasOn=false;detectedHz.store(0);pitchConfidence.store(0);doublerKernel.prepare(sr);chorusKernel.prepare(sr);delayKernel.prepare(sr);reverbKernel.prepare(sr);spaceReady=false;delayReduction.store(0);reverbReduction.store(0);for(size_t i=0;i<4;++i){spaceWet[i].reset(sr,.02);spaceWet[i].setCurrentAndTargetValue(spaceEnabled[i]->load());for(auto& s:spaceSmooth[i])s.reset(sr,.035);}
   analyzerRate.store(sr);compReduction.store(0);controlCountdown=0;controlsInitialised=false;for(auto& bank:controls)for(auto& value:bank)value.reset(sr,.025);
   kernel0.prepare(sr);wet[0].reset(sr,.02);wet[0].setCurrentAndTargetValue(enabled[0]->load());
   kernel1.prepare(sr);wet[1].reset(sr,.02);wet[1].setCurrentAndTargetValue(enabled[1]->load());
@@ -217,7 +219,7 @@ public:
    const int n=std::min(2,b.getNumChannels());float frame[2]{};for(int c=0;c<n;++c){frame[c]=b.getSample(getTotalNumInputChannels()==1?0:c,i)*a;ip=std::max(ip,std::abs(frame[c]));}
    auto stage=[&](auto& kernel,auto& smooth){float f[2]{frame[0],frame[1]};kernel.process(f,n);const float w=smooth.getNextValue();for(int c=0;c<n;++c)frame[c]+=w*(f[c]-frame[c]);};
    stage(kernel0,wet[0]);stage(kernel1,wet[1]);stage(kernel2,wet[2]);stage(kernel3,wet[3]);gr=std::max(gr,kernel3.reduction()*wet[3].getCurrentValue());stage(kernel4,wet[4]);
-   if(pitchOn&&n>0){++pitchElapsed;if(rollingPitch.push(frame[0])){auto e=rollingPitch.result();detectedHz.store(e.hz,std::memory_order_relaxed);pitchConfidence.store(e.confidence,std::memory_order_relaxed);if(studioActive){float cents=correction.update(e.hz,e.confidence,int(pitchRoot->load()),liberty::pitch::Scale(int(pitchScale->load())),pitchTuning->load(),pitchAmount->load()*.01f,pitchSpeed->load(),pitchHuman->load()*.01f,int(pitchMode->load()),pitchElapsed);pitchRatio.setTargetValue(std::exp2(cents/1200.f));}pitchElapsed=0;}}
+   if(pitchOn&&n>0){++pitchElapsed;if(rollingPitch.push(frame[0])){auto e=rollingPitch.result();detectedHz.store(e.hz,std::memory_order_relaxed);pitchConfidence.store(e.confidence,std::memory_order_relaxed);vocalRange.store(int(registerTracker.update(e.hz,e.confidence)));if(studioActive){float cents=correction.update(e.hz,e.confidence,int(pitchRoot->load()),liberty::pitch::Scale(int(pitchScale->load())),pitchTuning->load(),pitchAmount->load()*.01f,pitchSpeed->load(),pitchHuman->load()*.01f,int(pitchMode->load()),pitchElapsed);pitchCents.store(cents);targetNote.store(correction.note());pitchRatio.setTargetValue(std::exp2(cents/1200.f));}pitchElapsed=0;}}
    if(studioActive){pitchShifter.setRatio(pitchRatio.getNextValue());pitchShifter.process(frame,n);}
    const float dry[2]{frame[0],frame[1]};const float detector=std::max(std::abs(dry[0]),std::abs(dry[1]));
    auto addReturn=[&](auto& kernel,size_t index){float f[2]{dry[0],dry[1]};if constexpr(requires{kernel.process(f,n,detector);})kernel.process(f,n,detector);else kernel.process(f,n);float w=spaceWet[index].getNextValue();for(int c=0;c<n;++c)frame[c]+=w*(f[c]-dry[c]);};
@@ -235,7 +237,7 @@ private:
  std::atomic<float>* inParam=nullptr; std::atomic<float>* outParam=nullptr;
  liberty::pitch::GrainShift pitchShifter;liberty::pitch::MusicalCorrection correction;SmoothedValue<float> pitchRatio;bool studioActive=false;int pitchElapsed=0;
  std::atomic<float>* pitchStudio=nullptr;std::atomic<float>* pitchRoot=nullptr;std::atomic<float>* pitchScale=nullptr;std::atomic<float>* pitchTuning=nullptr;std::atomic<float>* pitchAmount=nullptr;std::atomic<float>* pitchSpeed=nullptr;std::atomic<float>* pitchHuman=nullptr;std::atomic<float>* pitchMode=nullptr;
- liberty::pitch::RollingDetector rollingPitch;std::atomic<float>* pitchAnalysis=nullptr;bool pitchWasOn=false;
+ liberty::pitch::RegisterTracker registerTracker;liberty::pitch::RollingDetector rollingPitch;std::atomic<float>* pitchAnalysis=nullptr;bool pitchWasOn=false;
  SmoothedValue<float> inGain,outGain;
  std::array<SmoothedValue<float>,5> wet;
  std::array<std::array<SmoothedValue<float>,8>,5> controls;
@@ -256,18 +258,18 @@ private:
 
 class VocalEditor final : public AudioProcessorEditor,private Timer {
 public:
- explicit VocalEditor(VocalProcessor& p):AudioProcessorEditor(p),proc(p),rack(p.state),space(p.state,p.delayReduction,p.reverbReduction) {
+ explicit VocalEditor(VocalProcessor& p):AudioProcessorEditor(p),proc(p),rack(p.state),space(p.state,p.delayReduction,p.reverbReduction),pitch(p.state,p.detectedHz,p.pitchConfidence,p.pitchCents,p.targetNote,p.vocalRange) {
   setup(input,Colour(0xff70d9f0)); setup(output,Colour(0xfff69ac6)); addAndMakeVisible(input); addAndMakeVisible(output);
   a=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(p.state,"input",input);
   b=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(p.state,"output",output);
   input.setLookAndFeel(&rotary);output.setLookAndFeel(&rotary);
   const char* macroIds[]={"macro_body","macro_clarity","macro_presence","macro_dynamics","macro_color","macro_air","macro_width","macro_space"};const unsigned macroColors[]={0xffb58af6,0xff73d9f2,0xfff77db8,0xffffa46e,0xffb29aff,0xff6ed8ef,0xff70e4bd,0xffed91d5};
   for(size_t i=0;i<macros.size();++i){auto& s=macros[i];setup(s,Colour(macroColors[i]));s.setTextBoxStyle(Slider::NoTextBox,false,0,0);s.setTextValueSuffix("");s.setDoubleClickReturnValue(true,.5);s.setLookAndFeel(&rotary);addAndMakeVisible(s);macroAttachments[i]=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(p.state,macroIds[i],s);}
-  const char* names[]={"Home","Presets","FX Rack","Vocal EQ","Space & Width","Settings"};
-  for(int i=0;i<6;++i){auto& tab=nav[(size_t)i];tab.setButtonText(names[i]);style(tab);tab.setLookAndFeel(&rotary);tab.onClick=[this,i]{setPage(i);};addAndMakeVisible(tab);}
+  const char* names[]={"Home","Presets","FX Rack","Vocal EQ","Space & Width","Settings","Vocal Pitch"};
+  for(int i=0;i<7;++i){auto& tab=nav[(size_t)i];tab.setButtonText(names[i]);style(tab);tab.setLookAndFeel(&rotary);tab.onClick=[this,i]{setPage(i);};addAndMakeVisible(tab);}
   easy.setButtonText("Easy");pro.setButtonText("Pro");style(easy);style(pro);easy.setLookAndFeel(&rotary);pro.setLookAndFeel(&rotary);addAndMakeVisible(easy);addAndMakeVisible(pro);
   easy.onClick=[this]{setMode(false);};pro.onClick=[this]{setMode(true);};
-  addChildComponent(presets);addChildComponent(rack);addChildComponent(eq);addChildComponent(space);addChildComponent(settings);
+  addChildComponent(presets);addChildComponent(rack);addChildComponent(eq);addChildComponent(space);addChildComponent(settings);addChildComponent(pitch);
   settings.onSize=[this](int w){setSize(w,liberty::ui::heightFor(w));};
   settings.onReset=[this]{resetGains();};
   setResizable(true,true);setResizeLimits(900,liberty::ui::heightFor(900),1800,liberty::ui::heightFor(1800));if(auto* c=getConstrainer())c->setFixedAspectRatio(1504.0/1011.0);setSize(1200,liberty::ui::heightFor(1200));setMode(false);startTimerHz(30);
@@ -304,8 +306,8 @@ public:
   text(g,"Single starting point",{42,206,96,44},13,0xffaaa7bd,false);
   if(proMode)text(g,"A/B pending",{925,206,148,44},15,0xffaaa7bd,false);
   text(g,"PROCESSING MODE",{1085,191,230,25},13,0xffb7b2c9,true);
-  panel(g,{1085,216,91,31},0xff302644,6);text(g,"Record",{1097,217,78,29},16,0xfff3efff,true);
-  text(g,"Studio pending",{1182,217,132,29},14,0xffaaa7bd,false);
+  panel(g,{1085,216,91,31},0xff302644,6);text(g,proc.getLatencySamples()>0?"Studio QA":"Record",{1090,217,88,29},14,0xfff3efff,true);
+  text(g,"Pitch page",{1182,217,132,29},14,0xffaaa7bd,false);
   text(g,"REPORTED LATENCY",{1322,191,142,24},12,0xffb7b2c9,true);
   text(g,String(proc.getLatencySamples())+" samples",{1322,214,142,22},17,0xff82e8c5,true);text(g,String(1000.*proc.getLatencySamples()/std::max(1.,proc.analyzerRate.load()),2)+" ms (ref.)",{1322,235,142,19},12,0xffaaa7bd,false);
   if(currentPage==0){
@@ -339,17 +341,17 @@ public:
 private:
  VocalProcessor& proc;
  liberty::ui::RotaryLook rotary;
- std::array<TextButton,6> nav;
+ std::array<TextButton,7> nav;
  TextButton easy,pro;
  liberty::ui::PresetBrowser presets;
  liberty::ui::RackPage rack;
  liberty::ui::EqPage eq;
  dsp::FFT fft{11};dsp::WindowingFunction<float> window{2048,dsp::WindowingFunction<float>::hann};std::array<float,4096> fftData{};
  liberty::ui::SpacePage space;
- liberty::ui::SettingsPage settings;
+ liberty::ui::SettingsPage settings;liberty::ui::PitchPage pitch;
  int currentPage=0;
  bool proMode=false;
- std::array<Component*,5> pages(){return {&presets,&rack,&eq,&space,&settings};}
+ std::array<Component*,6> pages(){return {&presets,&rack,&eq,&space,&settings,&pitch};}
  static void style(TextButton& b){b.setColour(TextButton::buttonColourId,Colour(0xff191827));b.setColour(TextButton::buttonOnColourId,Colour(0xff302644));b.setColour(TextButton::textColourOffId,Colour(0xffb7b2c9));b.setColour(TextButton::textColourOnId,Colour(0xfff2ecff));}
  void setMode(bool enabled){proMode=enabled;easy.setToggleState(!enabled,dontSendNotification);pro.setToggleState(enabled,dontSendNotification);for(size_t i=0;i<nav.size();++i)nav[i].setVisible(enabled||i<2);setPage(currentPage);}
  void setPage(int selected){currentPage=liberty::ui::pageForMode(selected,proMode);for(size_t i=0;i<nav.size();++i)nav[i].setToggleState(int(i)==currentPage,dontSendNotification);auto p=pages();for(size_t i=0;i<p.size();++i)p[i]->setVisible(currentPage==int(i+1));input.setVisible(currentPage==0);output.setVisible(currentPage==0);for(auto& s:macros)s.setVisible(currentPage==0);repaint();}
@@ -358,7 +360,7 @@ private:
  std::array<std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment>,8> macroAttachments;
  Slider input,output;
  std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment> a,b;
- void timerCallback() override {if(currentPage==0)repaint();if(currentPage==4)space.repaint();if(currentPage==3){std::array<float,2048> frame{};if(proc.spectrum.read(frame)){fftData.fill(0.f);for(size_t i=0;i<frame.size();++i)fftData[i]=frame[i];window.multiplyWithWindowingTable(fftData.data(),2048);fft.performFrequencyOnlyForwardTransform(fftData.data());eq.updateSpectrum(fftData.data(),proc.analyzerRate.load());}}}
+ void timerCallback() override {if(currentPage==0)repaint();if(currentPage==4)space.repaint();if(currentPage==6)pitch.refresh(proc.getLatencySamples());if(currentPage==3){std::array<float,2048> frame{};if(proc.spectrum.read(frame)){fftData.fill(0.f);for(size_t i=0;i<frame.size();++i)fftData[i]=frame[i];window.multiplyWithWindowingTable(fftData.data(),2048);fft.performFrequencyOnlyForwardTransform(fftData.data());eq.updateSpectrum(fftData.data(),proc.analyzerRate.load());}}}
  static void setup(Slider& s,Colour c) {
   s.setSliderStyle(Slider::RotaryHorizontalVerticalDrag); s.setTextBoxStyle(Slider::TextBoxBelow,false,80,20);
   s.setColour(Slider::rotarySliderFillColourId,c); s.setColour(Slider::textBoxTextColourId,c);
