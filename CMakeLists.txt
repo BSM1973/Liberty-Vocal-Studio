@@ -70,3 +70,7 @@ target_sources(SpaceCoreTest PRIVATE Tests/SpaceCoreTest.cpp)
 target_compile_definitions(SpaceCoreTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(SpaceCoreTest PRIVATE LibertyVocalStudio juce::juce_audio_utils)
 add_test(NAME SpaceCoreTest COMMAND SpaceCoreTest)
+
+add_executable(SpaceTransitionTest Tests/SpaceTransitionTest.cpp)
+target_include_directories(SpaceTransitionTest PRIVATE Source)
+add_test(NAME SpaceTransitionTest COMMAND SpaceTransitionTest)

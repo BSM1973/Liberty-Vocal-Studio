@@ -3,6 +3,7 @@
 #include "DSP/Space_doubler.h"
 #include "DSP/Space_chorus.h"
 #include "DSP/Space_delay.h"
+#include "DSP/SmoothSpaceModel.h"
 #include "DSP/Space_reverb.h"
 #include "DSP/Spectrum.h"
 #include "DSP/Character.h"
@@ -222,8 +223,8 @@ private:
  std::array<std::atomic<float>*,4> spaceEnabled{};std::array<std::array<std::atomic<float>*,13>,4> spaceParams{};std::array<SmoothedValue<float>,4> spaceWet;std::array<std::array<SmoothedValue<float>,13>,4> spaceSmooth;bool spaceReady=false;std::atomic<float>* delayModel=nullptr;std::atomic<float>* reverbModel=nullptr;
  liberty::space::doubler::Kernel doublerKernel;
  liberty::space::chorus::Kernel chorusKernel;
- liberty::space::delay::Kernel delayKernel;
- liberty::space::reverb::Kernel reverbKernel;
+ liberty::space::SmoothModel<liberty::space::delay::Kernel> delayKernel;
+ liberty::space::SmoothModel<liberty::space::reverb::Kernel> reverbKernel;
  liberty::dsp::gate::Kernel kernel0;std::array<std::atomic<float>*,5> values0{};
  liberty::dsp::eq::Kernel kernel1;std::array<std::atomic<float>*,8> values1{};
  liberty::dsp::deesser::Kernel kernel2;std::array<std::atomic<float>*,4> values2{};
