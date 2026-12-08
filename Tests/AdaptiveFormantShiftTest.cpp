@@ -1,0 +1,4 @@
+#include "DSP/AdaptiveFormantShift.h"
+#include <iostream>
+using namespace liberty::pitch;
+int main(){for(double sr:{44100.,48000.,88200.,96000.,176400.,192000.})for(float ratio:{.95f,1.f,1.05f}){AdaptiveFormantShift p;p.prepare(sr);p.setFundamental(150);p.setRatio(ratio);double energy=0,u=0,v=0;unsigned rng=42;for(int i=0;i<int(sr*.55);++i){double f=i<sr*.25?500:1300,r=std::exp(-6.28318530718*180/sr);rng=1664525u*rng+1013904223u;double y=.005*(double(rng>>8)/16777216.-.5)+2*r*std::cos(6.28318530718*f/sr)*u-r*r*v;v=u;u=y;float x[2]{float(y),float(y)};p.process(x,2);if(!std::isfinite(x[0])||std::abs(x[0]-x[1])>1e-6)return 1;if(i>sr*.2)energy+=x[0]*x[0];}std::cout<<sr<<","<<ratio<<","<<energy<<","<<p.fallbackCount()<<"\n";if(!p.ready()||energy<1e-9||p.fallbackCount()!=0)return 2;}return 0;}

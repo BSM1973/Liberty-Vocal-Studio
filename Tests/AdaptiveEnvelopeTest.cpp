@@ -1,0 +1,4 @@
+#include "DSP/AdaptiveEnvelope.h"
+#include <iostream>
+using namespace liberty::pitch;
+int main(){for(double sr:{44100.,48000.,88200.,96000.,176400.,192000.}){AdaptiveEnvelope e;e.prepare(sr);unsigned rng=42;double u=0,v=0;int updates=0;std::array<double,13> first{};bool saved=false;for(int i=0;i<int(sr*.55);++i){double f=i<sr*.25?500:1300,r=std::exp(-6.28318530718*180/sr);rng=1664525u*rng+1013904223u;double y=.005*(double(rng>>8)/16777216.-.5)+2*r*std::cos(6.28318530718*f/sr)*u-r*r*v;v=u;u=y;if(e.push(float(y))){++updates;for(double k:e.reflection())if(!std::isfinite(k)||std::abs(k)>.92001)return 1;if(i>sr*.2&&!saved){first=e.reflection();saved=true;}}}double diff=0;for(int j=1;j<=12;++j)diff+=std::abs(first[j]-e.reflection()[j]);if(!saved||updates<30||diff<.02)return 2;for(double a:e.coefficients())if(!std::isfinite(a))return 3;}return 0;}

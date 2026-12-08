@@ -128,3 +128,17 @@ target_sources(PitchCpuTest PRIVATE Tests/PitchCpuTest.cpp)
 target_compile_definitions(PitchCpuTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(PitchCpuTest PRIVATE LibertyVocalStudio juce::juce_audio_utils)
 add_test(NAME PitchCpuTest COMMAND PitchCpuTest)
+
+add_executable(AdaptiveEnvelopeTest Tests/AdaptiveEnvelopeTest.cpp)
+target_include_directories(AdaptiveEnvelopeTest PRIVATE Source)
+add_test(NAME AdaptiveEnvelopeTest COMMAND AdaptiveEnvelopeTest)
+
+add_executable(AdaptiveFormantShiftTest Tests/AdaptiveFormantShiftTest.cpp)
+target_include_directories(AdaptiveFormantShiftTest PRIVATE Source)
+add_test(NAME AdaptiveFormantShiftTest COMMAND AdaptiveFormantShiftTest)
+
+juce_add_console_app(NativeFormantTest PRODUCT_NAME "NativeFormantTest")
+target_sources(NativeFormantTest PRIVATE Tests/NativeFormantTest.cpp)
+target_compile_definitions(NativeFormantTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(NativeFormantTest PRIVATE LibertyVocalStudio juce::juce_audio_utils)
+add_test(NAME NativeFormantTest COMMAND NativeFormantTest)
