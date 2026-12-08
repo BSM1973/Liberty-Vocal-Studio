@@ -24,7 +24,7 @@ using namespace juce;
 class VocalProcessor final : public AudioProcessor {
 public:
  AudioProcessorValueTreeState state{*this,nullptr,"VocalStudio",makeLayout()};
- std::atomic<float> inputPeak{0}, outputPeak{0},compReduction{0};
+ std::atomic<float> inputPeak{0}, outputPeak{0},compReduction{0},duckReduction{0};
  liberty::dsp::Spectrum spectrum;std::atomic<double> analyzerRate{48000.};
  VocalProcessor(): AudioProcessor(BusesProperties().withInput("Input",AudioChannelSet::stereo(),true).withOutput("Output",AudioChannelSet::stereo(),true)) {
   inParam=state.getRawParameterValue("input"); outParam=state.getRawParameterValue("output");
@@ -39,7 +39,7 @@ public:
   macroParam[3]=state.getRawParameterValue("macro_dynamics");
   macroParam[4]=state.getRawParameterValue("macro_color");
   macroParam[5]=state.getRawParameterValue("macro_air");
-  spaceEnabled=state.getRawParameterValue("delay_enabled");spaceParams[0]=state.getRawParameterValue("delay_time");spaceParams[1]=state.getRawParameterValue("delay_feedback");spaceParams[2]=state.getRawParameterValue("delay_lowcut");spaceParams[3]=state.getRawParameterValue("delay_highcut");spaceParams[4]=state.getRawParameterValue("delay_width");spaceParams[5]=state.getRawParameterValue("delay_duck");spaceParams[6]=state.getRawParameterValue("delay_mix");spaceModel=state.getRawParameterValue("delay_model");
+  spaceEnabled=state.getRawParameterValue("delay_enabled");spaceParams[0]=state.getRawParameterValue("delay_time");spaceParams[1]=state.getRawParameterValue("delay_feedback");spaceParams[2]=state.getRawParameterValue("delay_lowcut");spaceParams[3]=state.getRawParameterValue("delay_highcut");spaceParams[4]=state.getRawParameterValue("delay_width");spaceParams[5]=state.getRawParameterValue("delay_duck");spaceParams[6]=state.getRawParameterValue("delay_mix");spaceModel=state.getRawParameterValue("delay_model");spaceParams[7]=state.getRawParameterValue("delay_duck_threshold");spaceParams[8]=state.getRawParameterValue("delay_duck_range");spaceParams[9]=state.getRawParameterValue("delay_duck_attack");spaceParams[10]=state.getRawParameterValue("delay_duck_release");spaceParams[11]=state.getRawParameterValue("delay_duck_hold");
   compModel=state.getRawParameterValue("compressor_model");satModel=state.getRawParameterValue("saturation_model");setLatencySamples(0);
  }
  static AudioProcessorValueTreeState::ParameterLayout makeLayout() {
@@ -95,6 +95,11 @@ public:
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"delay_duck",1},"delay Ducking %",NormalisableRange<float>{0.0f,100.0f,1.0f},50.0f));
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"delay_mix",1},"delay Mix %",NormalisableRange<float>{0.0f,100.0f,1.0f},20.0f));
   p.add(std::make_unique<AudioParameterChoice>(ParameterID{"delay_model",1},"delay Algorithm",StringArray{"Mono","Stereo","Ping Pong","Slapback","Multi Tap","Filtered Echo"},0));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"delay_duck_threshold",1},"delay Ducking Threshold dB",NormalisableRange<float>{-60.0f,-6.0f,0.1f},-30.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"delay_duck_range",1},"delay Ducking Range dB",NormalisableRange<float>{0.0f,36.0f,0.1f},18.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"delay_duck_attack",1},"delay Ducking Attack ms",NormalisableRange<float>{0.1f,100.0f,0.1f},5.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"delay_duck_release",1},"delay Ducking Release ms",NormalisableRange<float>{20.0f,1500.0f,1.0f},180.0f));
+  p.add(std::make_unique<AudioParameterFloat>(ParameterID{"delay_duck_hold",1},"delay Ducking Hold ms",NormalisableRange<float>{0.0f,250.0f,1.0f},25.0f));
   return p;
  }
  const String getName() const override { return "LIBERTY VOCAL STUDIO"; }
@@ -112,7 +117,7 @@ public:
   return in==out && (in==AudioChannelSet::mono() || in==AudioChannelSet::stereo());
  }
  void prepareToPlay(double sr,int) override {
-  spaceKernel.prepare(sr);spaceWet.reset(sr,.02);spaceWet.setCurrentAndTargetValue(spaceEnabled->load());spaceReady=false;for(auto& sm:spaceSmooth)sm.reset(sr,.035);
+  duckReduction.store(0);spaceKernel.prepare(sr);spaceWet.reset(sr,.02);spaceWet.setCurrentAndTargetValue(spaceEnabled->load());spaceReady=false;for(auto& sm:spaceSmooth)sm.reset(sr,.035);
   analyzerRate.store(sr);compReduction.store(0);controlCountdown=0;controlsInitialised=false;for(auto& bank:controls)for(auto& value:bank)value.reset(sr,.025);
   kernel0.prepare(sr);wet[0].reset(sr,.02);wet[0].setCurrentAndTargetValue(enabled[0]->load());
   kernel1.prepare(sr);wet[1].reset(sr,.02);wet[1].setCurrentAndTargetValue(enabled[1]->load());
@@ -147,7 +152,7 @@ public:
   for(int i=0;i<b.getNumSamples();++i) {
    if(controlCountdown==0){
     auto tick=[&](size_t stage,auto& kernel){float v[8]{};for(size_t j=0;j<8;++j)v[j]=controls[stage][j].skip(16);kernel.configure(v);};
-    tick(0,kernel0);tick(1,kernel1);tick(2,kernel2);tick(3,kernel3);tick(4,kernel4);float sv[7]{};for(size_t j=0;j<spaceSmooth.size();++j)sv[j]=spaceSmooth[j].skip(16);spaceKernel.configure(sv);controlCountdown=16;
+    tick(0,kernel0);tick(1,kernel1);tick(2,kernel2);tick(3,kernel3);tick(4,kernel4);float sv[12]{};for(size_t j=0;j<spaceSmooth.size();++j)sv[j]=spaceSmooth[j].skip(16);spaceKernel.configure(sv);controlCountdown=16;
    }--controlCountdown;
    const float a=inGain.getNextValue(), z=outGain.getNextValue();
    const int n=std::min(2,b.getNumChannels());float frame[2]{};for(int c=0;c<n;++c){frame[c]=b.getSample(c,i)*a;ip=std::max(ip,std::abs(frame[c]));}
@@ -156,7 +161,7 @@ public:
    for(int c=0;c<n;++c){const float y=frame[c]*z;b.setSample(c,i,y);op=std::max(op,std::abs(y));}
    if(n>0)spectrum.push(b.getSample(0,i));
   }
-  inputPeak.store(ip,std::memory_order_relaxed); outputPeak.store(op,std::memory_order_relaxed);compReduction.store(gr,std::memory_order_relaxed);
+  inputPeak.store(ip,std::memory_order_relaxed); outputPeak.store(op,std::memory_order_relaxed);compReduction.store(gr,std::memory_order_relaxed);duckReduction.store(spaceKernel.duckReductionDb()*spaceWet.getCurrentValue(),std::memory_order_relaxed);
  }
  bool hasEditor() const override { return true; }
  AudioProcessorEditor* createEditor() override;
@@ -165,7 +170,7 @@ public:
 private:
  std::atomic<float>* inParam=nullptr; std::atomic<float>* outParam=nullptr;
  SmoothedValue<float> inGain,outGain,spaceWet;
- liberty::space::delay::Kernel spaceKernel;std::atomic<float>* spaceEnabled=nullptr;std::atomic<float>* spaceModel=nullptr;std::array<std::atomic<float>*,7> spaceParams{};std::array<SmoothedValue<float>,7> spaceSmooth;bool spaceReady=false;
+ liberty::space::delay::Kernel spaceKernel;std::atomic<float>* spaceEnabled=nullptr;std::atomic<float>* spaceModel=nullptr;std::array<std::atomic<float>*,12> spaceParams{};std::array<SmoothedValue<float>,12> spaceSmooth;bool spaceReady=false;
  std::array<SmoothedValue<float>,5> wet;
  std::array<std::array<SmoothedValue<float>,8>,5> controls;
  int controlCountdown=0;bool controlsInitialised=false;
@@ -180,7 +185,7 @@ private:
 
 class VocalEditor final : public AudioProcessorEditor,private Timer {
 public:
- explicit VocalEditor(VocalProcessor& p):AudioProcessorEditor(p),proc(p),rack(p.state) {
+ explicit VocalEditor(VocalProcessor& p):AudioProcessorEditor(p),proc(p),rack(p.state),space(p.state,p.duckReduction) {
   setup(input,Colour(0xff70d9f0)); setup(output,Colour(0xfff69ac6)); addAndMakeVisible(input); addAndMakeVisible(output);
   a=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(p.state,"input",input);
   b=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(p.state,"output",output);
@@ -281,7 +286,7 @@ private:
  std::array<std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment>,6> macroAttachments;
  Slider input,output;
  std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment> a,b;
- void timerCallback() override {if(currentPage==0)repaint();if(currentPage==3){std::array<float,2048> frame{};if(proc.spectrum.read(frame)){fftData.fill(0.f);for(size_t i=0;i<frame.size();++i)fftData[i]=frame[i];window.multiplyWithWindowingTable(fftData.data(),2048);fft.performFrequencyOnlyForwardTransform(fftData.data());eq.updateSpectrum(fftData.data(),proc.analyzerRate.load());}}}
+ void timerCallback() override {if(currentPage==0)repaint();if(currentPage==4)space.repaint();if(currentPage==3){std::array<float,2048> frame{};if(proc.spectrum.read(frame)){fftData.fill(0.f);for(size_t i=0;i<frame.size();++i)fftData[i]=frame[i];window.multiplyWithWindowingTable(fftData.data(),2048);fft.performFrequencyOnlyForwardTransform(fftData.data());eq.updateSpectrum(fftData.data(),proc.analyzerRate.load());}}}
  static void setup(Slider& s,Colour c) {
   s.setSliderStyle(Slider::RotaryHorizontalVerticalDrag); s.setTextBoxStyle(Slider::TextBoxBelow,false,80,20);
   s.setColour(Slider::rotarySliderFillColourId,c); s.setColour(Slider::textBoxTextColourId,c);
