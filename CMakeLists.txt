@@ -70,3 +70,8 @@ target_sources(SpaceCoreTest PRIVATE Tests/SpaceCoreTest.cpp)
 target_compile_definitions(SpaceCoreTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(SpaceCoreTest PRIVATE LibertyVocalStudio juce::juce_audio_utils)
 add_test(NAME SpaceCoreTest COMMAND SpaceCoreTest)
+
+juce_add_console_app(SpaceBenchmark PRODUCT_NAME "SpaceBenchmark")
+target_sources(SpaceBenchmark PRIVATE Tests/SpaceBenchmark.cpp)
+target_compile_definitions(SpaceBenchmark PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(SpaceBenchmark PRIVATE LibertyVocalStudio juce::juce_audio_utils)
