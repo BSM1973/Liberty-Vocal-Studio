@@ -12,8 +12,13 @@ class GrainShift {
  // Match the separation of read heads to a whole number of input periods.
  void setFundamental(float hz) noexcept {
   if(!std::isfinite(hz)||hz<65.f||hz>1000.f)return;
-  const float period=float(sr/hz),half=period*std::max(1.f,std::round(float(sr*.020)/period));
-  targetSpan=std::clamp(2.f*half,float(sr*.008),float(sr*.046));
+  const float period=float(sr/hz);
+  // Bound the integer number of periods BEFORE multiplication.
+  // Clipping the resulting span would destroy head phase coherence.
+  const float minimum=std::max(1.f,std::ceil(float(sr*.004)/period));
+  const float maximum=std::max(minimum,std::floor(float(sr*.023)/period));
+  const float count=std::clamp(std::round(float(sr*.020)/period),minimum,maximum);
+  targetSpan=2.f*period*count;
  }
  void process(float* x,int n) noexcept{
  if(n<1||n>2)return;
