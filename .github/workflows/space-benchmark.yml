@@ -1,0 +1,37 @@
+name: Optimized space CPU benchmark
+on:
+  push:
+    branches: ['dev/v0.3.10-space-cpu-requalification']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure macOS
+        if: runner.os == 'macOS'
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64
+      - name: Configure Windows
+        if: runner.os == 'Windows'
+        run: cmake -S . -B build -A x64
+      - name: Build benchmark
+        run: cmake --build build --config Release --target SpaceBenchmark --parallel 2
+      - name: Measure callbacks
+        shell: bash
+        run: |
+          echo 'in_channels,out_channels,sample_rate,buffer,active,reported_samples,mean_us,max_us,budget_us,overruns' > benchmark.csv
+          exe=$(find build -type f \( -name SpaceBenchmark -o -name SpaceBenchmark.exe \) | head -n 1)
+          test -n "$exe"
+          "$exe" >> benchmark.csv
+          cat benchmark.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: space-benchmark-${{ matrix.os }}
+          path: benchmark.csv
+          if-no-files-found: error
