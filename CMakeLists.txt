@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(LibertyVocalStudio VERSION 0.4.11 LANGUAGES C CXX)
+project(LibertyVocalStudio VERSION 0.4.12 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 include(FetchContent)
@@ -98,3 +98,21 @@ target_sources(PitchAutomationTest PRIVATE Tests/PitchAutomationTest.cpp)
 target_compile_definitions(PitchAutomationTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(PitchAutomationTest PRIVATE LibertyVocalStudio juce::juce_audio_utils)
 add_test(NAME PitchAutomationTest COMMAND PitchAutomationTest)
+
+juce_add_console_app(PitchAccuracyTest PRODUCT_NAME "PitchAccuracyTest")
+target_sources(PitchAccuracyTest PRIVATE Tests/PitchAccuracyTest.cpp)
+target_compile_definitions(PitchAccuracyTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(PitchAccuracyTest PRIVATE LibertyVocalStudio juce::juce_audio_utils)
+add_test(NAME PitchAccuracyTest COMMAND PitchAccuracyTest)
+
+add_executable(FormantShiftTest Tests/FormantShiftTest.cpp)
+target_include_directories(FormantShiftTest PRIVATE Source)
+add_test(NAME FormantShiftTest COMMAND FormantShiftTest)
+
+add_executable(VibratoControlTest Tests/VibratoControlTest.cpp)
+target_include_directories(VibratoControlTest PRIVATE Source)
+add_test(NAME VibratoControlTest COMMAND VibratoControlTest)
+
+add_executable(VoicedBlendTest Tests/VoicedBlendTest.cpp)
+target_include_directories(VoicedBlendTest PRIVATE Source)
+add_test(NAME VoicedBlendTest COMMAND VoicedBlendTest)

@@ -3,6 +3,7 @@
 #include "DSP/RollingPitch.h"
 #include "DSP/MidiTargets.h"
 #include "DSP/PitchShift.h"
+#include "DSP/VoicedBlend.h"
 #include "DSP/MusicalCorrection.h"
 #include "DSP/Space_doubler.h"
 #include "DSP/Space_chorus.h"
@@ -175,7 +176,7 @@ public:
   return (in==AudioChannelSet::mono() && (out==AudioChannelSet::mono() || out==AudioChannelSet::stereo())) || (in==AudioChannelSet::stereo() && out==AudioChannelSet::stereo());
  }
  void prepareToPlay(double sr,int) override {
-  midiTargets.reset();studioActive=pitchStudio->load()>.5f;pitchShifter.prepare(sr);correction.prepare(sr);pitchRatio.reset(sr,.015);pitchRatio.setCurrentAndTargetValue(1.f);pitchElapsed=0;
+  midiTargets.reset();studioActive=pitchStudio->load()>.5f;pitchShifter.prepare(sr);voicedBlend.prepare(sr,pitchShifter.referenceDelaySamples());correction.prepare(sr);pitchRatio.reset(sr,.015);pitchRatio.setCurrentAndTargetValue(1.f);pitchElapsed=0;
   registerTracker.reset();targetNote.store(-1);vocalRange.store(0);pitchCents.store(0);rollingPitch.prepare(sr);pitchWasOn=false;detectedHz.store(0);pitchConfidence.store(0);doublerKernel.prepare(sr);chorusKernel.prepare(sr);delayKernel.prepare(sr);reverbKernel.prepare(sr);spaceReady=false;delayReduction.store(0);reverbReduction.store(0);for(size_t i=0;i<4;++i){spaceWet[i].reset(sr,.02);spaceWet[i].setCurrentAndTargetValue(spaceEnabled[i]->load());for(auto& s:spaceSmooth[i])s.reset(sr,.035);}
   analyzerRate.store(sr);compReduction.store(0);controlCountdown=0;controlsInitialised=false;for(auto& bank:controls)for(auto& value:bank)value.reset(sr,.025);
   kernel0.prepare(sr);wet[0].reset(sr,.02);wet[0].setCurrentAndTargetValue(enabled[0]->load());
@@ -224,7 +225,7 @@ public:
    auto stage=[&](auto& kernel,auto& smooth){float f[2]{frame[0],frame[1]};kernel.process(f,n);const float w=smooth.getNextValue();for(int c=0;c<n;++c)frame[c]+=w*(f[c]-frame[c]);};
    stage(kernel0,wet[0]);stage(kernel1,wet[1]);stage(kernel2,wet[2]);stage(kernel3,wet[3]);gr=std::max(gr,kernel3.reduction()*wet[3].getCurrentValue());stage(kernel4,wet[4]);
    if(pitchOn&&n>0){++pitchElapsed;if(rollingPitch.push(frame[0])){auto e=rollingPitch.result();detectedHz.store(e.hz,std::memory_order_relaxed);pitchConfidence.store(e.confidence,std::memory_order_relaxed);vocalRange.store(int(registerTracker.update(e.hz,e.confidence)));if(studioActive){float cents=correction.update(e.hz,e.confidence,int(pitchRoot->load()),liberty::pitch::Scale(int(pitchScale->load())),pitchTuning->load(),pitchAmount->load()*.01f,pitchSpeed->load(),pitchHuman->load()*.01f,int(pitchMode->load()),pitchElapsed,midiOn?midiTargets.note():-1);pitchCents.store(cents);targetNote.store(correction.note());pitchRatio.setTargetValue(std::exp2(cents/1200.f));}pitchElapsed=0;}}
-   if(studioActive){pitchShifter.setRatio(pitchRatio.getNextValue());pitchShifter.process(frame,n);}
+   if(studioActive){float original[2]{frame[0],frame[1]};pitchShifter.setRatio(pitchRatio.getNextValue());pitchShifter.process(frame,n);voicedBlend.process(original,frame,n,detectedHz.load(std::memory_order_relaxed)>0&&pitchConfidence.load(std::memory_order_relaxed)>=.82f); }
    const float dry[2]{frame[0],frame[1]};const float detector=std::max(std::abs(dry[0]),std::abs(dry[1]));
    auto addReturn=[&](auto& kernel,size_t index){float f[2]{dry[0],dry[1]};if constexpr(requires{kernel.process(f,n,detector);})kernel.process(f,n,detector);else kernel.process(f,n);float w=spaceWet[index].getNextValue();for(int c=0;c<n;++c)frame[c]+=w*(f[c]-dry[c]);};
    addReturn(doublerKernel,0);addReturn(chorusKernel,1);addReturn(delayKernel,2);addReturn(reverbKernel,3);
@@ -239,7 +240,7 @@ public:
  void setStateInformation(const void* d,int n) override { if(auto xml=getXmlFromBinary(d,n)) if(xml->hasTagName(state.state.getType())) state.replaceState(ValueTree::fromXml(*xml)); }
 private:
  std::atomic<float>* inParam=nullptr; std::atomic<float>* outParam=nullptr;
- liberty::pitch::MidiTargets midiTargets;std::atomic<float>* pitchMidi=nullptr;liberty::pitch::GrainShift pitchShifter;liberty::pitch::MusicalCorrection correction;SmoothedValue<float> pitchRatio;bool studioActive=false;int pitchElapsed=0;
+ liberty::pitch::MidiTargets midiTargets;std::atomic<float>* pitchMidi=nullptr;liberty::pitch::VoicedBlend voicedBlend;liberty::pitch::GrainShift pitchShifter;liberty::pitch::MusicalCorrection correction;SmoothedValue<float> pitchRatio;bool studioActive=false;int pitchElapsed=0;
  std::atomic<float>* pitchStudio=nullptr;std::atomic<float>* pitchRoot=nullptr;std::atomic<float>* pitchScale=nullptr;std::atomic<float>* pitchTuning=nullptr;std::atomic<float>* pitchAmount=nullptr;std::atomic<float>* pitchSpeed=nullptr;std::atomic<float>* pitchHuman=nullptr;std::atomic<float>* pitchMode=nullptr;
  liberty::pitch::RegisterTracker registerTracker;liberty::pitch::RollingDetector rollingPitch;std::atomic<float>* pitchAnalysis=nullptr;bool pitchWasOn=false;
  SmoothedValue<float> inGain,outGain;

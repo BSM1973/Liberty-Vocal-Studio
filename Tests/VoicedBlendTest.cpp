@@ -1,0 +1,3 @@
+#include "DSP/VoicedBlend.h"
+using namespace liberty::pitch;
+int main(){for(double sr:{44100.,48000.,88200.,96000.,176400.,192000.}){VoicedBlend b;float delay=float(sr*.015);b.prepare(sr,delay);int peak=-1;float max=0;for(int i=0;i<int(delay)+10;++i){float in[2]{i==0?.5f:0.f,i==0?.5f:0.f},out[2]{-.4f,.4f};b.process(in,out,2,false);if(std::abs(out[0]-out[1])>1e-7)return 1;if(std::abs(out[0])>max){max=std::abs(out[0]);peak=i;}}if(std::abs(peak-int(std::round(delay)))>1||max<.24f)return 2;}return 0;}
