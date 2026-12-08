@@ -98,7 +98,7 @@ public:
  void changeProgramName(int,const String&) override {}
  bool isBusesLayoutSupported(const BusesLayout& l) const override {
   const auto in=l.getMainInputChannelSet(), out=l.getMainOutputChannelSet();
-  return in==out && (in==AudioChannelSet::mono() || in==AudioChannelSet::stereo());
+  return (in==AudioChannelSet::mono() && (out==AudioChannelSet::mono() || out==AudioChannelSet::stereo())) || (in==AudioChannelSet::stereo() && out==AudioChannelSet::stereo());
  }
  void prepareToPlay(double sr,int) override {
   analyzerRate.store(sr);compReduction.store(0);controlCountdown=0;controlsInitialised=false;for(auto& bank:controls)for(auto& value:bank)value.reset(sr,.025);
@@ -137,7 +137,7 @@ public:
     tick(0,kernel0);tick(1,kernel1);tick(2,kernel2);tick(3,kernel3);tick(4,kernel4);controlCountdown=16;
    }--controlCountdown;
    const float a=inGain.getNextValue(), z=outGain.getNextValue();
-   const int n=std::min(2,b.getNumChannels());float frame[2]{};for(int c=0;c<n;++c){frame[c]=b.getSample(c,i)*a;ip=std::max(ip,std::abs(frame[c]));}
+   const int n=std::min(2,b.getNumChannels());float frame[2]{};for(int c=0;c<n;++c){frame[c]=b.getSample(getTotalNumInputChannels()==1?0:c,i)*a;ip=std::max(ip,std::abs(frame[c]));}
    auto stage=[&](auto& kernel,auto& smooth){float f[2]{frame[0],frame[1]};kernel.process(f,n);const float w=smooth.getNextValue();for(int c=0;c<n;++c)frame[c]+=w*(f[c]-frame[c]);};
    stage(kernel0,wet[0]);stage(kernel1,wet[1]);stage(kernel2,wet[2]);stage(kernel3,wet[3]);gr=std::max(gr,kernel3.reduction()*wet[3].getCurrentValue());stage(kernel4,wet[4]);
    for(int c=0;c<n;++c){const float y=frame[c]*z;b.setSample(c,i,y);op=std::max(op,std::abs(y));}
