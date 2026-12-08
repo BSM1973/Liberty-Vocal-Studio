@@ -6,7 +6,7 @@ namespace liberty::pitch {
 class GrainShift {
  std::array<space::Line,2> lines;double sr=48000,phase=0;float span=1920,base=240,ratio=1,nominal=1200;
  public:
- void prepare(double rate){sr=rate;span=float(sr*.04);base=float(sr*.005);nominal=base+span*.5f;phase=0;ratio=1;for(auto& l:lines)l.prepare(sr,.06);}
+ void prepare(double rate){sr=rate;span=float(sr*.024);base=float(sr*.003);nominal=base+span*.5f;phase=0;ratio=1;for(auto& l:lines)l.prepare(sr,.06);}
  float referenceDelaySamples()const{return nominal;}
  void setRatio(float r) noexcept{ratio=std::clamp(r,.5f,2.f);}
  void process(float* x,int n) noexcept{
