@@ -40,9 +40,9 @@ public:
    label(g,codes[(size_t)i],{74,y,60,36},15,colors[(size_t)i],true);
    label(g,names[(size_t)i],{142,y,850,36},18,0xffeeeaf8,true);
    label(g,(expanded==i?"-":"+") ,{1190,y,35,36},22,colors[(size_t)i],true);
-   if(i<1||i>5)label(g,(i==0||i==10)?"Gain available":"DSP pending",{1240,y,165,36},15,0xffaaa7bd);
+   if(i<1||i>5)label(g,(i==0||i==10)?"Gain available":"Space & Width",{1240,y,165,36},15,0xffaaa7bd);
    y+=42;
-   if(expanded==i){if(i>=1&&i<=5){const auto& group=ids[(size_t)(i-1)];for(size_t j=0;j<group.size();++j)if(auto* p=state.getParameter(group[j]))label(g,p->getName(30),{42.f+float(j)*171.f,y,162,20},14,0xffb5b1c6);}else label(g,(i==0||i==10)?"Gain is adjustable on Home.":"DSP pending.",{42,y,1360,50},16,0xffb5b1c6);y+=64;}
+   if(expanded==i){if(i>=1&&i<=5){const auto& group=ids[(size_t)(i-1)];for(size_t j=0;j<group.size();++j)if(auto* p=state.getParameter(group[j]))label(g,p->getName(30),{42.f+float(j)*171.f,y,162,20},14,0xffb5b1c6);}else label(g,(i==0||i==10)?"Gain is adjustable on Home.":"Edit this processor on Space & Width.",{42,y,1360,50},16,0xffb5b1c6);y+=64;}
   }
  }
 };

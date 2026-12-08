@@ -20,10 +20,24 @@ public:
  void push(float x) noexcept {if(!memory.empty()){memory[head]=x;if(++head==memory.size())head=0;}}
 };
 class Ducker {
- float env=0,attack=0,release=0;
+ double sr=48000.;float gain=1.f,threshold=.03162278f,range=18.f,attack=0.f,release=0.f,holdMs=25.f;int hold=0,holdSamples=0;
 public:
- void prepare(double sr){env=0;attack=pole(sr,5);release=pole(sr,180);}
- float process(float level,float amount) noexcept {float c=level>env?attack:release;env=level+c*(env-level);return 1.f/(1.f+std::clamp(amount,0.f,1.f)*12.f*env);}
+ void prepare(double rate){sr=rate;gain=1;hold=0;configure(-30,18,5,180,25);}
+ void configure(float thresholdDb,float rangeDb,float attackMs,float releaseMs,float holdTimeMs) noexcept {
+  threshold=std::pow(10.f,std::clamp(thresholdDb,-60.f,-6.f)*.05f);range=std::clamp(rangeDb,0.f,36.f);
+  attack=pole(sr,std::clamp(attackMs,.1f,100.f));release=pole(sr,std::clamp(releaseMs,20.f,1500.f));holdMs=std::clamp(holdTimeMs,0.f,250.f);holdSamples=int(sr*.001*holdMs);hold=std::min(hold,holdSamples);
+ }
+ float process(float level,float amount) noexcept {
+  amount=std::clamp(amount,0.f,1.f);
+  const float over=20.f*std::log10(std::max(level,threshold)/threshold);
+  const float reduction=amount*std::clamp(over,0.f,range);
+  float target=std::pow(10.f,-reduction*.05f);
+  if(target<gain){hold=holdSamples;gain=target+attack*(gain-target);}
+  else if(amount>0.f&&hold>0){--hold;}
+  else {hold=0;gain=target+release*(gain-target);}
+  return gain;
+ }
+ float reductionDb() const noexcept {return -20.f*std::log10(std::max(gain,1e-6f));}
 };
 inline void width(float& l,float& r,float factor) noexcept {float m=(l+r)*.5f,s=(l-r)*.5f*factor;l=m+s;r=m-s;}
 }
