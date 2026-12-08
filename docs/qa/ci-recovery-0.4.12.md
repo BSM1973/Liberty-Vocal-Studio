@@ -1,0 +1,1 @@
+Restore the known-good single-upload workflow and use CTest verbose directly. Removes malformed shell quote and duplicate artifact names (HTTP 409). All original tests and thresholds remain. No production merge.
