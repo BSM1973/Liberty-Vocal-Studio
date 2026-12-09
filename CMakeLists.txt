@@ -184,3 +184,7 @@ target_sources(FormantExtendedPrecisionTest PRIVATE Tests/FormantExtendedPrecisi
 target_compile_definitions(FormantExtendedPrecisionTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(FormantExtendedPrecisionTest PRIVATE LibertyVocalStudio juce::juce_audio_utils)
 add_test(NAME FormantExtendedPrecisionTest COMMAND FormantExtendedPrecisionTest)
+
+add_executable(FormantAcousticMetricsTest Tests/FormantAcousticMetricsTest.cpp)
+target_include_directories(FormantAcousticMetricsTest PRIVATE Source)
+add_test(NAME FormantAcousticMetricsTest COMMAND FormantAcousticMetricsTest)
