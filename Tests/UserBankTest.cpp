@@ -1,0 +1,7 @@
+#include "Presets/UserBank.h"
+#include <memory>
+#include <cmath>
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
+using namespace liberty::presets;
+static juce::RangedAudioParameter* get(juce::AudioProcessor& p,const char* id){for(auto* raw:p.getParameters())if(auto* q=dynamic_cast<juce::RangedAudioParameter*>(raw);q&&q->getParameterID()==id)return q;return nullptr;}
+int main(){std::unique_ptr<juce::AudioProcessor> p(createPluginFilter());UserBank bank;auto* eq=get(*p,"eq_hp");auto* key=get(*p,"pitch_root");if(!eq||!key)return 1;eq->setValueNotifyingHost(eq->convertTo0to1(123));if(!bank.save(*p,"My vocal")||bank.save(*p,"   "))return 2;auto root=bank.serialize();auto xml=root.createXml();if(!xml)return 3;auto parsed=juce::ValueTree::fromXml(*xml);UserBank restored;if(!restored.restore(parsed,*p)||restored.all().size()!=1)return 4;eq->setValueNotifyingHost(eq->convertTo0to1(200));key->setValueNotifyingHost(key->convertTo0to1(7));auto k=key->getValue();if(!restored.recall(*p,0)||std::abs(eq->convertFrom0to1(eq->getValue())-123)>1||key->getValue()!=k)return 5;auto bad=parsed.createCopy();bad.getChild(0).getChild(0).setProperty("value","NaN",nullptr);if(restored.restore(bad,*p)||restored.all().size()!=1)return 6;bad=parsed.createCopy();bad.getChild(0).removeChild(0,nullptr);if(restored.restore(bad,*p))return 7;if(!restored.erase(0)||restored.recall(*p,0))return 8;return 0;}
