@@ -1,0 +1,1 @@
+Cache the Hann-weighted LPC window once per hop, instead of recomputing indexing and window products for every lag. Same arithmetic for autocorrelation terms and unchanged gamma 0.9. Full precision, CPU and offline endurance regressions retained. Compare measured callback timings and overruns; no guaranteed realtime claim.

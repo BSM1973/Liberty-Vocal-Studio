@@ -178,3 +178,9 @@ set_tests_properties(FormantActiveEnduranceTest PitchEnduranceTest PROPERTIES TI
 add_executable(EqResponseTest Tests/EqResponseTest.cpp)
 target_include_directories(EqResponseTest PRIVATE Source)
 add_test(NAME EqResponseTest COMMAND EqResponseTest)
+
+juce_add_console_app(FormantExtendedPrecisionTest PRODUCT_NAME "FormantExtendedPrecisionTest")
+target_sources(FormantExtendedPrecisionTest PRIVATE Tests/FormantExtendedPrecisionTest.cpp)
+target_compile_definitions(FormantExtendedPrecisionTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(FormantExtendedPrecisionTest PRIVATE LibertyVocalStudio juce::juce_audio_utils)
+add_test(NAME FormantExtendedPrecisionTest COMMAND FormantExtendedPrecisionTest)
