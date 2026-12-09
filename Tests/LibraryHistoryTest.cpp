@@ -1,0 +1,3 @@
+#include "Presets/LibraryHistory.h"
+using namespace liberty::presets;
+int main(){LibraryHistory h;auto bank=makeBank();if(!h.toggle(bank[0].id)||h.toggle(bank[0].id))return 1;h.toggle(bank[2].id);for(int i=0;i<50;++i)h.record(bank[i].id);h.record(bank[25].id);auto s=h.snapshot();if(s.favorites.size()!=1||s.recent.size()!=30||s.recent.front()!=bank[25].id)return 2;s.recent.insert(s.recent.begin(),"invalid");s.favorites.push_back(s.favorites.front());h.restore(s,bank);auto t=h.snapshot();if(t.favorites.size()!=1||t.recent.size()!=30||t.recent.front()!=bank[25].id)return 3;return 0;}
