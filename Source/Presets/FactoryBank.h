@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include "FactoryOutputCalibration.h"
 #include <string_view>
 #include <string>
 #include <vector>
@@ -37,7 +38,8 @@ inline Chain makeChain(int genre,int variant){
  // Explicit real DSP parameters in native units; no random generation.
  // Factory chains preserve requested Record/Studio and key/scale settings.
  const bool spoken=genre==14;
- x.settings={{"input",0},{"output",-3},{"eq_enabled",1},{"eq_hp",p.hp+2*v},{"eq_low",p.low+.35f*tone},{"eq_lowmid",-1.f-.4f*dynamic},{"eq_highmid",p.mid+.4f*tone},{"eq_air",p.air+.35f*tone},{"compressor_enabled",1},{"compressor_model",float(p.comp)},{"compressor_threshold",p.threshold-.5f*dynamic},{"compressor_ratio",p.ratio+.25f*dynamic},{"compressor_attack",4.f+dynamic*3},{"compressor_release",65.f+8*v},{"deesser_enabled",1},{"deesser_threshold",-25.f-tone},{"deesser_reduction",5.f+dynamic},{"saturation_enabled",1},{"saturation_model",float(p.sat)},{"saturation_drive",p.drive+.5f*v},{"saturation_mix",18.f+3*v},{"saturation_output",-2},{"reverb_enabled",!spoken&&variant!=8?1.f:0.f},{"reverb_model",float(p.verb)},{"reverb_mix",spoken?0.f:p.reverb+space*2},{"reverb_decay",p.decay+.1f*dynamic},{"delay_enabled",p.delay>0&&variant!=8?1.f:0.f},{"delay_model",float(p.echo)},{"delay_time",100.f+18*v},{"delay_mix",p.delay+space},{"delay_feedback",18.f+dynamic*4},{"doubler_enabled",!spoken&&variant%5==4?1.f:0.f},{"doubler_mix",12.f+v},{"chorus_enabled",!spoken&&variant%7==6?1.f:0.f},{"chorus_mix",10.f+v},{"macro_body",.5f},{"macro_clarity",.5f},{"macro_presence",.5f},{"macro_dynamics",.5f},{"macro_color",.5f},{"macro_air",.5f},{"macro_width",.5f},{"macro_space",.5f}};
+ size_t bankIndex=size_t(variant);for(int g=0;g<genre;++g)bankIndex+=size_t(profiles[size_t(g)].count);
+ x.settings={{"input",0},{"output",calibratedOutputDb.at(bankIndex)},{"eq_enabled",1},{"eq_hp",p.hp+2*v},{"eq_low",p.low+.35f*tone},{"eq_lowmid",-1.f-.4f*dynamic},{"eq_highmid",p.mid+.4f*tone},{"eq_air",p.air+.35f*tone},{"compressor_enabled",1},{"compressor_model",float(p.comp)},{"compressor_threshold",p.threshold-.5f*dynamic},{"compressor_ratio",p.ratio+.25f*dynamic},{"compressor_attack",4.f+dynamic*3},{"compressor_release",65.f+8*v},{"deesser_enabled",1},{"deesser_threshold",-25.f-tone},{"deesser_reduction",5.f+dynamic},{"saturation_enabled",1},{"saturation_model",float(p.sat)},{"saturation_drive",p.drive+.5f*v},{"saturation_mix",18.f+3*v},{"saturation_output",-2},{"reverb_enabled",!spoken&&variant!=8?1.f:0.f},{"reverb_model",float(p.verb)},{"reverb_mix",spoken?0.f:p.reverb+space*2},{"reverb_decay",p.decay+.1f*dynamic},{"delay_enabled",p.delay>0&&variant!=8?1.f:0.f},{"delay_model",float(p.echo)},{"delay_time",100.f+18*v},{"delay_mix",p.delay+space},{"delay_feedback",18.f+dynamic*4},{"doubler_enabled",!spoken&&variant%5==4?1.f:0.f},{"doubler_mix",12.f+v},{"chorus_enabled",!spoken&&variant%7==6?1.f:0.f},{"chorus_mix",10.f+v},{"macro_body",.5f},{"macro_clarity",.5f},{"macro_presence",.5f},{"macro_dynamics",.5f},{"macro_color",.5f},{"macro_air",.5f},{"macro_width",.5f},{"macro_space",.5f}};
  return x;
 }
 inline std::vector<Chain> makeBank(bool full=true){std::vector<Chain> bank;bank.reserve(full?200:16);for(int g=0;g<int(profiles.size());++g)for(int v=0;v<(full?profiles[size_t(g)].count:1);++v)bank.push_back(makeChain(g,v));return bank;}
