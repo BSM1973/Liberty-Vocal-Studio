@@ -26,6 +26,7 @@
 #include "UI/PitchPage.h"
 #include "DSP/VocalRegister.h"
 #include "UI/PresetBrowser.h"
+#include "Presets/PresetApply.h"
 #include "UI/RackPage.h"
 #include "UI/EqPage.h"
 #include "UI/SpacePage.h"
@@ -35,6 +36,9 @@ using namespace juce;
 
 class VocalProcessor final : public AudioProcessor {
 public:
+ const std::vector<liberty::presets::Chain> factoryBank=liberty::presets::makeBank();std::atomic<int> loadedPreset{-1};
+ bool loadFactory(int i){if(i<0||i>=int(factoryBank.size())||!liberty::presets::apply(*this,factoryBank[size_t(i)]))return false;loadedPreset.store(i);return true;}
+ String loadedName()const{int i=loadedPreset.load();return i>=0&&i<int(factoryBank.size())?String(factoryBank[size_t(i)].name):String("Studio Starting Point");}
  AudioProcessorValueTreeState state{*this,nullptr,"VocalStudio",makeLayout()};
  std::atomic<float> detectedHz{0},pitchConfidence{0},pitchCents{0};std::atomic<int> targetNote{-1},vocalRange{0};
  std::atomic<float> inputPeak{0}, outputPeak{0},compReduction{0},delayReduction{0},reverbReduction{0};
@@ -238,8 +242,8 @@ public:
  }
  bool hasEditor() const override { return true; }
  AudioProcessorEditor* createEditor() override;
- void getStateInformation(MemoryBlock& b) override { if(auto xml=state.copyState().createXml()) copyXmlToBinary(*xml,b); }
- void setStateInformation(const void* d,int n) override { if(auto xml=getXmlFromBinary(d,n)) if(xml->hasTagName(state.state.getType())) state.replaceState(ValueTree::fromXml(*xml)); }
+ void getStateInformation(MemoryBlock& b) override { auto snapshot=state.copyState();int i=loadedPreset.load();snapshot.setProperty("factoryPresetId",i>=0&&i<int(factoryBank.size())?String(factoryBank[size_t(i)].id):String(),nullptr);if(auto xml=snapshot.createXml())copyXmlToBinary(*xml,b); }
+ void setStateInformation(const void* d,int n) override {if(auto xml=getXmlFromBinary(d,n))if(xml->hasTagName(state.state.getType())){auto restored=ValueTree::fromXml(*xml);auto id=restored.getProperty("factoryPresetId").toString();int i=-1;for(size_t k=0;k<factoryBank.size();++k)if(id==String(factoryBank[k].id)){i=int(k);break;}state.replaceState(restored);loadedPreset.store(i);}}
 private:
  std::atomic<float>* inParam=nullptr; std::atomic<float>* outParam=nullptr;
  liberty::pitch::MidiTargets midiTargets;std::atomic<float>* pitchMidi=nullptr;liberty::pitch::VoicedBlend voicedBlend;liberty::pitch::GrainShift pitchShifter;liberty::pitch::AdaptiveFormantShift formantShifter;std::atomic<float>* pitchFormants=nullptr;bool formantActive=false;liberty::pitch::MusicalCorrection correction;SmoothedValue<float> pitchRatio;bool studioActive=false;int pitchElapsed=0;
@@ -265,7 +269,7 @@ private:
 
 class VocalEditor final : public AudioProcessorEditor,private Timer {
 public:
- explicit VocalEditor(VocalProcessor& p):AudioProcessorEditor(p),proc(p),rack(p.state),eq(p.state),space(p.state,p.delayReduction,p.reverbReduction),pitch(p.state,p.detectedHz,p.pitchConfidence,p.pitchCents,p.targetNote,p.vocalRange) {
+ explicit VocalEditor(VocalProcessor& p):AudioProcessorEditor(p),proc(p),presets(p.factoryBank,[this](int i){bool ok=proc.loadFactory(i);if(ok)repaint();return ok;}),rack(p.state),eq(p.state),space(p.state,p.delayReduction,p.reverbReduction),pitch(p.state,p.detectedHz,p.pitchConfidence,p.pitchCents,p.targetNote,p.vocalRange) {
   setup(input,Colour(0xff70d9f0)); setup(output,Colour(0xfff69ac6)); addAndMakeVisible(input); addAndMakeVisible(output);
   a=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(p.state,"input",input);
   b=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(p.state,"output",output);
@@ -300,7 +304,7 @@ public:
   text(g,"LIBERTY MUSIC SOFTWARE",{106,17,700,25},14,0xffb7b2c9,true);
   text(g,"LIBERTY VOCAL STUDIO",{106,40,850,42},35,0xfff2ecff,true);
   Path logo; for(int i=0;i<6;++i){float a=MathConstants<float>::pi/3.f*i-MathConstants<float>::halfPi;float x=58+28*std::cos(a),y=50+28*std::sin(a);if(i==0)logo.startNewSubPath(x,y);else logo.lineTo(x,y);}logo.closeSubPath();g.setColour(Colour(0xffb58af6));g.strokePath(logo,PathStrokeType(2.f));Path wave;wave.startNewSubPath(40,55);wave.lineTo(47,55);wave.lineTo(52,39);wave.lineTo(59,64);wave.lineTo(65,35);wave.lineTo(70,55);wave.lineTo(76,55);g.strokePath(wave,PathStrokeType(2.f));
-  text(g,"ONE PLUGIN / 200 VOCAL CHAINS TARGET",{950,25,318,40},14,0xffb7b2c9,true);
+  text(g,"ONE PLUGIN / 200 VOCAL CHAINS",{950,25,318,40},14,0xffb7b2c9,true);
   panel(g,{0,100,1504,66},0xff171724,0);
   text(g,"VOCAL MULTI-EFFECTS",{1235,111,240,45},15,0xff82e8c5,true);
   auto tab=liberty::ui::tabs[(size_t)currentPage];g.setColour(Colour(0xffb68aff));g.fillRect(tab.x+10,162,tab.w-20,3);
@@ -308,9 +312,9 @@ public:
   panel(g,{148,194,proMode?759.f:926.f,60},0xff131420,10);
   g.setColour(Colour(0xff645081));g.drawRoundedRectangle(Rectangle<float>{148,194,proMode?759.f:926.f,60},10.f,1.3f);
   panel(g,{161,205,42,38},0xff29243e,8);g.setColour(Colour(0xffb58af6));for(int i=0;i<5;++i){const float h=8.f+float((i*7)%17);g.drawLine(169.f+i*6.f,224.f-h*.5f,169.f+i*6.f,224.f+h*.5f,2.f);}
-  text(g,"STARTING POINT",{217,199,650,20},13,0xffb58af6,true);
-  text(g,"Studio Starting Point",{217,218,650,30},25,0xfff3efff,true);
-  text(g,"Single starting point",{42,206,96,44},13,0xffaaa7bd,false);
+  text(g,proc.loadedPreset.load()>=0?"FACTORY CHAIN":"STARTING POINT",{217,199,650,20},13,0xffb58af6,true);
+  text(g,proc.loadedName(),{217,218,650,30},25,0xfff3efff,true);
+  text(g,"Factory browser",{42,206,96,44},13,0xffaaa7bd,false);
   if(proMode)text(g,"A/B pending",{925,206,148,44},15,0xffaaa7bd,false);
   text(g,"PROCESSING MODE",{1085,191,230,25},13,0xffb7b2c9,true);
   panel(g,{1085,216,91,31},0xff302644,6);text(g,proc.getLatencySamples()>0?"Studio QA":"Record",{1090,217,88,29},14,0xfff3efff,true);
@@ -367,7 +371,7 @@ private:
  std::array<std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment>,8> macroAttachments;
  Slider input,output;
  std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment> a,b;
- void timerCallback() override {if(currentPage==0)repaint();if(currentPage==4)space.repaint();if(currentPage==6)pitch.refresh(proc.getLatencySamples());if(currentPage==3){eq.refresh(proc.analyzerRate.load());std::array<float,2048> frame{};if(proc.spectrum.read(frame)){fftData.fill(0.f);for(size_t i=0;i<frame.size();++i)fftData[i]=frame[i];window.multiplyWithWindowingTable(fftData.data(),2048);fft.performFrequencyOnlyForwardTransform(fftData.data());eq.updateSpectrum(fftData.data(),proc.analyzerRate.load());}}}
+ void timerCallback() override {presets.setLoaded(proc.loadedPreset.load());if(currentPage==1)repaint();if(currentPage==0)repaint();if(currentPage==4)space.repaint();if(currentPage==6)pitch.refresh(proc.getLatencySamples());if(currentPage==3){eq.refresh(proc.analyzerRate.load());std::array<float,2048> frame{};if(proc.spectrum.read(frame)){fftData.fill(0.f);for(size_t i=0;i<frame.size();++i)fftData[i]=frame[i];window.multiplyWithWindowingTable(fftData.data(),2048);fft.performFrequencyOnlyForwardTransform(fftData.data());eq.updateSpectrum(fftData.data(),proc.analyzerRate.load());}}}
  static void setup(Slider& s,Colour c) {
   s.setSliderStyle(Slider::RotaryHorizontalVerticalDrag); s.setTextBoxStyle(Slider::TextBoxBelow,false,80,20);
   s.setColour(Slider::rotarySliderFillColourId,c); s.setColour(Slider::textBoxTextColourId,c);

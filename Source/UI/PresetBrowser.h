@@ -1,31 +1,40 @@
 #pragma once
 #include "VisualPrimitives.h"
+#include "../Presets/PresetQuery.h"
+#include <functional>
 namespace liberty::ui {
-class PresetBrowser final : public Component {
- TextEditor search;
+class PresetBrowser final : public Component,private ListBoxModel {
+ const std::vector<liberty::presets::Chain>& bank;TextEditor search;ComboBox genre,role,character,intensity;ListBox list{"Factory chains",this};TextButton load{"Load chain"},clear{"Reset filters"};std::vector<int> results;int selected=-1,loaded=-1;
+ std::function<bool(int)> apply;
+ static String str(std::string_view s){return String(s.data(),s.size());}
+ static void initBox(ComboBox& b,const String& title){b.addItem(title,1);b.setSelectedId(1,dontSendNotification);b.setColour(ComboBox::backgroundColourId,Colour(0xff191b2b));b.setColour(ComboBox::textColourId,Colour(0xffeeeaf8));}
+ void rebuild(){liberty::presets::Filter f;f.search=search.getText().toStdString();if(genre.getSelectedId()>1)f.genre=genre.getText().toStdString().substr(0,genre.getText().toStdString().find(" ("));if(role.getSelectedId()>1)f.role=role.getText().toStdString();if(character.getSelectedId()>1)f.character=character.getText().toStdString();if(intensity.getSelectedId()>1)f.intensity=intensity.getSelectedId()-1;
+ results=liberty::presets::find(bank,f);list.updateContent();auto pos=std::find(results.begin(),results.end(),selected);if(pos!=results.end())list.selectRow(int(pos-results.begin()));else if(!results.empty())list.selectRow(0);else {list.deselectAllRows();selected=-1;}load.setEnabled(selected>=0);repaint();}
+ int getNumRows() override{return int(results.size());}
+ void paintListBoxItem(int row,Graphics& g,int w,int h,bool isSelected) override {if(row<0||row>=int(results.size()))return;const auto& p=bank[size_t(results[size_t(row)])];g.fillAll(Colour(isSelected?0xff39304c:row%2?0xff191b29:0xff1d1e2d));g.setColour(Colour(0xffeeeaf8));g.setFont(Font(FontOptions(float(h)*.45f)));g.drawFittedText(str(p.name),8,0,int(w*.59f),h,Justification::centredLeft,1);g.setColour(Colour(0xffaaa7bd));g.setFont(Font(FontOptions(float(h)*.35f)));g.drawFittedText(str(p.genre)+" / "+str(p.role),int(w*.62f),0,int(w*.36f),h,Justification::centredLeft,1);}
+ void selectedRowsChanged(int row) override{selected=row>=0&&row<int(results.size())?results[size_t(row)]:-1;load.setEnabled(selected>=0);repaint();}
+ void listBoxItemDoubleClicked(int,const MouseEvent&) override{loadSelected();}
+ void returnKeyPressed(int) override{loadSelected();}
+ void loadSelected(){if(selected>=0&&apply&&apply(selected)){loaded=selected;repaint();}}
 public:
- PresetBrowser() {
-  addAndMakeVisible(search); search.setTextToShowWhenEmpty("Search sounds, genres, or effects",Colour(0xffa6a4ba));
-  search.setColour(TextEditor::backgroundColourId,Colour(0xff11131e)); search.setColour(TextEditor::textColourId,Colour(0xffeeeaf8));
-  search.onTextChange=[this]{ repaint(); };
+ PresetBrowser(const std::vector<liberty::presets::Chain>& b,std::function<bool(int)> fn):bank(b),apply(std::move(fn)){
+ addAndMakeVisible(search);search.setTextToShowWhenEmpty("Search names, genres, roles, characters",Colour(0xffa6a4ba));search.setColour(TextEditor::backgroundColourId,Colour(0xff11131e));search.setColour(TextEditor::textColourId,Colour(0xffeeeaf8));search.onTextChange=[this]{rebuild();};
+ initBox(genre,"All genres");for(size_t i=0;i<liberty::presets::profiles.size();++i){auto& p=liberty::presets::profiles[i];genre.addItem(str(p.genre)+" ("+String(p.count)+")",int(i)+2);}
+ initBox(role,"All roles");for(auto s:{"Lead","Backing","Ad-lib"})role.addItem(s,role.getNumItems()+1);
+ initBox(character,"All characters");for(auto s:{"Balanced","Warm","Clear","Punchy","Spacious"})character.addItem(s,character.getNumItems()+1);
+ initBox(intensity,"All intensities");for(int i=1;i<=5;++i)intensity.addItem(String(i),i+1);
+ for(auto* box:{&genre,&role,&character,&intensity}){addAndMakeVisible(*box);box->onChange=[this]{rebuild();};}
+ list.setColour(ListBox::backgroundColourId,Colour(0xff151624));list.setColour(ListBox::outlineColourId,Colour(0xff333347));list.setOutlineThickness(1);addAndMakeVisible(list);addAndMakeVisible(load);addAndMakeVisible(clear);
+ load.onClick=[this]{loadSelected();};clear.onClick=[this]{search.setText("",false);for(auto* box:{&genre,&role,&character,&intensity})box->setSelectedId(1,dontSendNotification);rebuild();};rebuild();
  }
- void resized() override { const float x=getWidth()/1444.f,y=getHeight()/662.f; search.setBounds(Rectangle<float>{302*x,91*y,736*x,42*y}.toNearestInt()); }
- void paint(Graphics& g) override {
-  g.addTransform(AffineTransform::scale(getWidth()/1444.f,getHeight()/662.f));
-  g.fillAll(Colour(0xff141421));
-  label(g,"SOUND LIBRARY / 0 FACTORY CHAINS",{0,0,1000,25},14,0xffb5b1c6,true);
-  label(g,"All factory chains",{0,26,1000,42},34,0xffeeeaf8,true);
-  panel(g,{0,73,272,585}); panel(g,{288,73,765,585}); panel(g,{1069,73,375,585},0xff20212e);
-  panel(g,{12,85,248,44},0xff11131e,8);panel(g,{16,90,62,34},0xff282b3c,5);label(g,"Factory",{20,91,58,32},16,0xffeeeaf8,true);label(g,"Starred   Recent   User",{82,91,173,32},16,0xffb5b1c6);
-  label(g,"BROWSE BY GENRE",{15,143,242,25},14,0xffb5b1c6,true);
-  panel(g,{12,172,248,35},0xff282b3c,5); label(g,"All Genres                         0",{22,174,230,31},16);
-  const char* filters[]={"Vocal type","Vocal role","Character","Intensity"};for(int i=0;i<4;++i){const float x=302.f+185.f*i;label(g,filters[i],{x,142,178,22},15,0xffaaa7bd,true);panel(g,{x,166,178,28},0xff1b1b2b,5);label(g,"Unavailable",{x+8,167,160,26},14,0xff8c899e);}
-  panel(g,{288,207,765,38},0xff1c1d2b,0); label(g,"0 CHAINS / 0",{303,210,700,31},14,0xffb5b1c6,true);
-  label(g,search.getText().isEmpty()?"No factory chains installed.":"No chains match this search.",{308,270,710,35},19,0xffeeeaf8,true);
-  label(g,"Factory bank will be implemented in a later DSP phase.",{308,310,710,32},16,0xffaaa7bd);
-  label(g,"LOADED CHAIN",{1088,91,330,30},14,0xffb5b1c6,true);
-  label(g,"Studio Starting Point",{1088,143,330,47},27,0xffeeeaf8,true);
-  label(g,"Foundation: input and output gain only.",{1088,192,330,38},15,0xffaaa7bd);
+ ~PresetBrowser() override{list.setModel(nullptr);}
+ void setLoaded(int index){if(loaded!=index){loaded=index;repaint();}}
+ void resized() override{float sx=getWidth()/1444.f,sy=getHeight()/662.f;auto b=[&](float x,float y,float w,float h){return Rectangle<float>{x*sx,y*sy,w*sx,h*sy}.toNearestInt();};search.setBounds(b(302,91,736,42));genre.setBounds(b(14,172,244,36));role.setBounds(b(302,166,235,34));character.setBounds(b(549,166,235,34));intensity.setBounds(b(796,166,242,34));clear.setBounds(b(14,220,244,40));list.setBounds(b(302,254,736,390));list.setRowHeight(std::max(20,int(39*sy)));load.setBounds(b(1088,568,330,55));}
+ void paint(Graphics& g) override{g.addTransform(AffineTransform::scale(getWidth()/1444.f,getHeight()/662.f));g.fillAll(Colour(0xff141421));label(g,"SOUND LIBRARY / "+String(int(bank.size()))+" FACTORY CHAINS",{0,0,1000,25},14,0xffb5b1c6,true);label(g,"Factory vocal chains",{0,26,1000,42},34,0xffeeeaf8,true);
+ panel(g,{0,73,272,585});panel(g,{288,73,765,585});panel(g,{1069,73,375,585},0xff20212e);label(g,"FACTORY COLLECTION",{15,91,242,35},17,0xffb58af6,true);label(g,"BROWSE BY GENRE",{15,143,242,25},14,0xffb5b1c6,true);label(g,"16 genres / 200 chains",{15,280,242,25},15,0xffaaa7bd);label(g,"Favorites and user bank pending",{15,312,242,25},13,0xffaaa7bd);
+ const char* labels[]={"Vocal role","Character","Intensity"};for(int i=0;i<3;++i)label(g,labels[i],{302.f+247.f*i,142,235,22},15,0xffaaa7bd,true);panel(g,{288,207,765,38},0xff1c1d2b,0);label(g,String(int(results.size()))+" MATCHES / "+String(int(bank.size())),{303,210,700,31},14,0xffb5b1c6,true);
+ label(g,"LOADED CHAIN",{1088,91,330,30},14,0xffb5b1c6,true);label(g,loaded>=0&&loaded<int(bank.size())?str(bank[size_t(loaded)].name):"Studio Starting Point",{1088,125,330,46},23,0xffeeeaf8,true);
+ label(g,"SELECTED CHAIN",{1088,205,330,28},14,0xffb58af6,true);if(selected>=0){auto& p=bank[size_t(selected)];label(g,str(p.name),{1088,240,330,46},23,0xffeeeaf8,true);label(g,str(p.genre),{1088,302,330,28},17);label(g,"Role: "+str(p.role),{1088,338,330,28},17);label(g,"Character: "+str(p.character),{1088,374,330,28},17);label(g,"Intensity: "+String(p.intensity)+"/5",{1088,410,330,28},17);label(g,"Key, scale and latency mode retained",{1088,493,330,28},14,0xffaaa7bd);}
  }
 };
 }

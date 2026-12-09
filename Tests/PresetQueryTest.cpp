@@ -1,0 +1,3 @@
+#include "Presets/PresetQuery.h"
+using namespace liberty::presets;
+int main(){const auto bank=makeBank();Filter f;if(find(bank,f).size()!=200)return 1;f.genre="Trap";if(find(bank,f).size()!=20)return 2;f.search="MIDNIGHT   signature";if(find(bank,f).size()!=1)return 3;f.role="Backing";if(!find(bank,f).empty())return 4;f={};f.character="Warm";f.intensity=2;auto results=find(bank,f);if(results.size()!=40)return 5;for(int i:results)if(bank[i].role!="Backing")return 6;f={};f.search="nonexistent";if(!find(bank,f).empty())return 7;return 0;}
