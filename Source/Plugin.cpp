@@ -28,6 +28,7 @@
 #include "UI/PresetBrowser.h"
 #include "Presets/PresetApply.h"
 #include "Presets/LibraryHistory.h"
+#include "Presets/ProjectUserBank.h"
 #include "UI/RackPage.h"
 #include "UI/EqPage.h"
 #include "UI/SpacePage.h"
@@ -37,9 +38,9 @@ using namespace juce;
 
 class VocalProcessor final : public AudioProcessor {
 public:
- const std::vector<liberty::presets::Chain> factoryBank=liberty::presets::makeBank();std::atomic<int> loadedPreset{-1};liberty::presets::LibraryHistory presetHistory;
- bool loadFactory(int i){if(i<0||i>=int(factoryBank.size())||!liberty::presets::apply(*this,factoryBank[size_t(i)]))return false;loadedPreset.store(i);presetHistory.record(factoryBank[size_t(i)].id);return true;}
- String loadedName()const{int i=loadedPreset.load();return i>=0&&i<int(factoryBank.size())?String(factoryBank[size_t(i)].name):String("Studio Starting Point");}
+ const std::vector<liberty::presets::Chain> factoryBank=liberty::presets::makeBank();std::atomic<int> loadedPreset{-1};liberty::presets::LibraryHistory presetHistory;liberty::presets::ProjectUserBank userPresets;
+ bool loadFactory(int i){if(i<0||i>=int(factoryBank.size())||!liberty::presets::apply(*this,factoryBank[size_t(i)]))return false;userPresets.clearActive();loadedPreset.store(i);presetHistory.record(factoryBank[size_t(i)].id);return true;}
+ String loadedName()const{auto name=userPresets.activeName();if(name.isNotEmpty())return name;int i=loadedPreset.load();return i>=0&&i<int(factoryBank.size())?String(factoryBank[size_t(i)].name):String("Studio Starting Point");}
  AudioProcessorValueTreeState state{*this,nullptr,"VocalStudio",makeLayout()};
  std::atomic<float> detectedHz{0},pitchConfidence{0},pitchCents{0};std::atomic<int> targetNote{-1},vocalRange{0};
  std::atomic<float> inputPeak{0}, outputPeak{0},compReduction{0},delayReduction{0},reverbReduction{0};
@@ -243,8 +244,8 @@ public:
  }
  bool hasEditor() const override { return true; }
  AudioProcessorEditor* createEditor() override;
- void getStateInformation(MemoryBlock& b) override { auto snapshot=state.copyState();int i=loadedPreset.load();snapshot.setProperty("factoryPresetId",i>=0&&i<int(factoryBank.size())?String(factoryBank[size_t(i)].id):String(),nullptr);auto h=presetHistory.snapshot();StringArray stars,recent;for(auto& id:h.favorites)stars.add(String(id));for(auto& id:h.recent)recent.add(String(id));snapshot.setProperty("factoryFavorites",stars.joinIntoString(","),nullptr);snapshot.setProperty("factoryRecent",recent.joinIntoString(","),nullptr);if(auto xml=snapshot.createXml())copyXmlToBinary(*xml,b); }
- void setStateInformation(const void* d,int n) override {if(auto xml=getXmlFromBinary(d,n))if(xml->hasTagName(state.state.getType())){auto restored=ValueTree::fromXml(*xml);auto id=restored.getProperty("factoryPresetId").toString();int i=-1;for(size_t k=0;k<factoryBank.size();++k)if(id==String(factoryBank[k].id)){i=int(k);break;}liberty::presets::LibraryHistory::Snapshot h;for(auto& id:StringArray::fromTokens(restored.getProperty("factoryFavorites").toString(),",",""))h.favorites.push_back(id.toStdString());for(auto& id:StringArray::fromTokens(restored.getProperty("factoryRecent").toString(),",",""))h.recent.push_back(id.toStdString());presetHistory.restore(std::move(h),factoryBank);state.replaceState(restored);loadedPreset.store(i);}}
+ void getStateInformation(MemoryBlock& b) override { auto snapshot=state.copyState();int i=loadedPreset.load();snapshot.setProperty("factoryPresetId",i>=0&&i<int(factoryBank.size())?String(factoryBank[size_t(i)].id):String(),nullptr);auto h=presetHistory.snapshot();StringArray stars,recent;for(auto& id:h.favorites)stars.add(String(id));for(auto& id:h.recent)recent.add(String(id));snapshot.setProperty("factoryFavorites",stars.joinIntoString(","),nullptr);snapshot.setProperty("factoryRecent",recent.joinIntoString(","),nullptr);auto old=snapshot.getChildWithName("LibertyUserPresets");if(old.isValid())snapshot.removeChild(old,nullptr);snapshot.addChild(userPresets.snapshot(),-1,nullptr);if(auto xml=snapshot.createXml())copyXmlToBinary(*xml,b); }
+ void setStateInformation(const void* d,int n) override {if(auto xml=getXmlFromBinary(d,n))if(xml->hasTagName(state.state.getType())){auto restored=ValueTree::fromXml(*xml);auto userRoot=restored.getChildWithName("LibertyUserPresets");if(!userPresets.restore(userRoot,*this))return;if(userRoot.isValid())restored.removeChild(userRoot,nullptr);auto id=restored.getProperty("factoryPresetId").toString();int i=-1;for(size_t k=0;k<factoryBank.size();++k)if(id==String(factoryBank[k].id)){i=int(k);break;}liberty::presets::LibraryHistory::Snapshot h;for(auto& id:StringArray::fromTokens(restored.getProperty("factoryFavorites").toString(),",",""))h.favorites.push_back(id.toStdString());for(auto& id:StringArray::fromTokens(restored.getProperty("factoryRecent").toString(),",",""))h.recent.push_back(id.toStdString());presetHistory.restore(std::move(h),factoryBank);state.replaceState(restored);loadedPreset.store(i);}}
 private:
  std::atomic<float>* inParam=nullptr; std::atomic<float>* outParam=nullptr;
  liberty::pitch::MidiTargets midiTargets;std::atomic<float>* pitchMidi=nullptr;liberty::pitch::VoicedBlend voicedBlend;liberty::pitch::GrainShift pitchShifter;liberty::pitch::AdaptiveFormantShift formantShifter;std::atomic<float>* pitchFormants=nullptr;bool formantActive=false;liberty::pitch::MusicalCorrection correction;SmoothedValue<float> pitchRatio;bool studioActive=false;int pitchElapsed=0;
@@ -270,7 +271,7 @@ private:
 
 class VocalEditor final : public AudioProcessorEditor,private Timer {
 public:
- explicit VocalEditor(VocalProcessor& p):AudioProcessorEditor(p),proc(p),presets(p.factoryBank,p.presetHistory,[this](int i){bool ok=proc.loadFactory(i);if(ok)repaint();return ok;}),rack(p.state),eq(p.state),space(p.state,p.delayReduction,p.reverbReduction),pitch(p.state,p.detectedHz,p.pitchConfidence,p.pitchCents,p.targetNote,p.vocalRange) {
+ explicit VocalEditor(VocalProcessor& p):AudioProcessorEditor(p),proc(p),presets(p.factoryBank,p.presetHistory,p,p.userPresets,[this]{proc.loadedPreset.store(-1);repaint();},[this](int i){bool ok=proc.loadFactory(i);if(ok)repaint();return ok;}),rack(p.state),eq(p.state),space(p.state,p.delayReduction,p.reverbReduction),pitch(p.state,p.detectedHz,p.pitchConfidence,p.pitchCents,p.targetNote,p.vocalRange) {
   setup(input,Colour(0xff70d9f0)); setup(output,Colour(0xfff69ac6)); addAndMakeVisible(input); addAndMakeVisible(output);
   a=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(p.state,"input",input);
   b=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(p.state,"output",output);
@@ -313,7 +314,7 @@ public:
   panel(g,{148,194,proMode?759.f:926.f,60},0xff131420,10);
   g.setColour(Colour(0xff645081));g.drawRoundedRectangle(Rectangle<float>{148,194,proMode?759.f:926.f,60},10.f,1.3f);
   panel(g,{161,205,42,38},0xff29243e,8);g.setColour(Colour(0xffb58af6));for(int i=0;i<5;++i){const float h=8.f+float((i*7)%17);g.drawLine(169.f+i*6.f,224.f-h*.5f,169.f+i*6.f,224.f+h*.5f,2.f);}
-  text(g,proc.loadedPreset.load()>=0?"FACTORY CHAIN":"STARTING POINT",{217,199,650,20},13,0xffb58af6,true);
+  text(g,proc.userPresets.activeName().isNotEmpty()?"USER CHAIN":proc.loadedPreset.load()>=0?"FACTORY CHAIN":"STARTING POINT",{217,199,650,20},13,0xffb58af6,true);
   text(g,proc.loadedName(),{217,218,650,30},25,0xfff3efff,true);
   text(g,"Factory browser",{42,206,96,44},13,0xffaaa7bd,false);
   if(proMode)text(g,"A/B pending",{925,206,148,44},15,0xffaaa7bd,false);
