@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(LibertyVocalStudio VERSION 0.4.12 LANGUAGES C CXX)
+project(LibertyVocalStudio VERSION 0.5.1 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 include(FetchContent)
@@ -184,3 +184,7 @@ target_sources(FormantExtendedPrecisionTest PRIVATE Tests/FormantExtendedPrecisi
 target_compile_definitions(FormantExtendedPrecisionTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(FormantExtendedPrecisionTest PRIVATE LibertyVocalStudio juce::juce_audio_utils)
 add_test(NAME FormantExtendedPrecisionTest COMMAND FormantExtendedPrecisionTest)
+
+add_executable(FactoryBankTest Tests/FactoryBankTest.cpp)
+target_include_directories(FactoryBankTest PRIVATE Source)
+add_test(NAME FactoryBankTest COMMAND FactoryBankTest)
