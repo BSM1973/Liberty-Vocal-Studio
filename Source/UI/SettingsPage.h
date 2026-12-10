@@ -5,6 +5,7 @@
 namespace liberty::ui {
 class SettingsPage final : public Component {
  std::array<TextButton,3> sizesButtons;
+ int activeLatency=0; double activeRate=48000.;
  TextButton reset{"Reset input / output gain"};
 public:
  std::function<void(int)> onSize;
@@ -20,6 +21,7 @@ public:
   reset.setBounds(Rectangle<float>{40*x,520*y,320*x,42*y}.toNearestInt());
   selectWidth(int(getWidth()*1504.f/1444.f));
  }
+ void refreshProcessing(int samples,double rate){if(activeLatency!=samples||activeRate!=rate){activeLatency=samples;activeRate=rate;repaint();}}
  void selectWidth(int width){int best=0;for(int i=1;i<3;++i)if(std::abs(width-sizes[(size_t)i])<std::abs(width-sizes[(size_t)best]))best=i;for(int i=0;i<3;++i)sizesButtons[(size_t)i].setToggleState(i==best,dontSendNotification);}
  void paint(Graphics& g) override{
   g.addTransform(AffineTransform::scale(getWidth()/1444.f,getHeight()/662.f));
@@ -27,17 +29,17 @@ public:
   label(g,"LIBERTY MUSIC SOFTWARE",{1160,25,270,30},14,0xffb5b1c6,true);
   panel(g,{22,99,692,326},0xff1a1b2e);panel(g,{729,99,693,326},0xff1a1b2e);
   label(g,"Processing mode",{40,114,650,34},22,0xffeeeaf8,true);
-  panel(g,{40,156,135,38},0xff2e2544,7);label(g,"Record",{50,158,115,34},17,0xffeeeaf8,true);
-  label(g,"Studio mode will be enabled with the advanced DSP engine.",{40,211,650,32},16,0xffaaa7bd);
-  label(g,"Gain-only foundation: 0 reported samples",{40,258,650,35},19,0xff80e8c2,true);
+  panel(g,{40,156,135,38},0xff2e2544,7);label(g,activeLatency>0?"Studio":"Record",{50,158,115,34},17,0xffeeeaf8,true);
+  label(g,"Record: analysis. Studio: pitch correction and optional formants.",{40,211,650,32},16,0xffaaa7bd);
+  label(g,"Reported latency: "+String(activeLatency)+" samples / "+String(1000.*activeLatency/std::max(1.,activeRate),2)+" ms",{40,258,650,35},19,0xff80e8c2,true);
   label(g,"Editor & metering",{750,114,650,34},22,0xffeeeaf8,true);
-  label(g,"Peak metering is available. RMS is not implemented yet.",{750,155,650,32},16,0xffaaa7bd);
+  label(g,"Input / output peak and compressor reduction metering.",{750,155,650,32},16,0xffaaa7bd);
   label(g,"Interface size (100% = 1200 x 807)",{750,194,650,30},17);
   label(g,"Aspect ratio is preserved on resize.",{750,282,650,30},16,0xffaaa7bd);
   panel(g,{22,440,692,200},0xff1a1b2e);panel(g,{729,440,693,200},0xff1a1b2e);
-  label(g,"Project starting point",{40,455,650,34},22,0xffeeeaf8,true);label(g,"Restore the two available gain parameters to 0 dB.",{40,492,650,26},16,0xffaaa7bd);
+  label(g,"Project starting point",{40,455,650,34},22,0xffeeeaf8,true);label(g,"Reset input and output gain to 0 dB; other settings are retained.",{40,492,650,26},16,0xffaaa7bd);
   label(g,"About Vocal Studio",{750,455,650,34},22,0xffeeeaf8,true);label(g,"One Plugin. 200 Vocal Chains. Find Your Sound.",{750,492,650,30},17,0xffaaa7bd);
-  label(g,"UI qualification / factory bank not installed",{750,535,650,32},16,0xffb58af6,true);
+  label(g,"200 factory chains / 16 genres / user banks",{750,535,650,32},16,0xffb58af6,true);
  }
 };
 }

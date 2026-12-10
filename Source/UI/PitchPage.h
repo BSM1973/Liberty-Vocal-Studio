@@ -21,7 +21,7 @@ public:
  const float left=70,right=1390,top=213,bottom=411;for(int i=0;i<=6;++i){float y=top+(bottom-top)*i/6;g.setColour(Colour(0xff303246));g.drawHorizontalLine(int(y),left,right);label(g,String(96-i*12),{26,y-10,42,20},12,0xffaaa7bd);}
  Path trace;bool started=false;for(size_t i=0;i<history.size();++i){float m=history[(head+i)%history.size()];if(m<=0){started=false;continue;}float x=left+(right-left)*float(i)/float(history.size()-1),y=top+(bottom-top)*jlimit(0.f,1.f,(96-m)/72.f);if(!started){trace.startNewSubPath(x,y);started=true;}else trace.lineTo(x,y);}g.setColour(Colour(0xffb58af6));g.strokePath(trace,PathStrokeType(2.f));
  const char* k[]={"RETUNE SPEED","AMOUNT","HUMANIZE","TUNING"};for(int i=0;i<4;++i)label(g,k[i],{42.f+i*340,451,310,25},15,0xffeeeaf8,true,Justification::centred);
- const char* ranges[]={"Unknown","Low","Middle","High"};label(g,"F0 range: "+String(ranges[jlimit(0,3,range.load())])+"  |  Active latency: "+String(latency)+" samples",{42,595,1340,24},16,0xff70e4bd,true);label(g,"Record/Studio change requires host reinitialization. Studio is experimental.",{42,624,1340,24},15,0xffaaa7bd);
+ const char* ranges[]={"Unknown","Low","Middle","High"};label(g,"F0 range: "+String(ranges[jlimit(0,3,range.load())])+"  |  Active latency: "+String(latency)+" samples",{42,595,1340,24},16,0xff70e4bd,true);label(g,"Record: analysis only. Studio: pitch correction. Mode change requires host reinitialization.",{42,624,1340,24},15,0xffaaa7bd);
  }
 };
 }

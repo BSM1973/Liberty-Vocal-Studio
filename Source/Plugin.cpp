@@ -272,12 +272,12 @@ private:
 class VocalEditor final : public AudioProcessorEditor,private Timer {
 public:
  explicit VocalEditor(VocalProcessor& p):AudioProcessorEditor(p),proc(p),presets(p.factoryBank,p.presetHistory,p,p.userPresets,[this]{proc.loadedPreset.store(-1);repaint();},[this](int i){bool ok=proc.loadFactory(i);if(ok)repaint();return ok;}),rack(p.state),eq(p.state),space(p.state,p.delayReduction,p.reverbReduction),pitch(p.state,p.detectedHz,p.pitchConfidence,p.pitchCents,p.targetNote,p.vocalRange) {
-  setup(input,Colour(0xff70d9f0)); setup(output,Colour(0xfff69ac6)); addAndMakeVisible(input); addAndMakeVisible(output);
+  setup(input,Colour(0xff70d9f0)); setup(output,Colour(0xfff69ac6)); input.setName("Input gain");output.setName("Output gain");input.setTooltip("Input gain (dB)");output.setTooltip("Output gain (dB)"); addAndMakeVisible(input); addAndMakeVisible(output);
   a=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(p.state,"input",input);
   b=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(p.state,"output",output);
   input.setLookAndFeel(&rotary);output.setLookAndFeel(&rotary);
   const char* macroIds[]={"macro_body","macro_clarity","macro_presence","macro_dynamics","macro_color","macro_air","macro_width","macro_space"};const unsigned macroColors[]={0xffb58af6,0xff73d9f2,0xfff77db8,0xffffa46e,0xffb29aff,0xff6ed8ef,0xff70e4bd,0xffed91d5};
-  for(size_t i=0;i<macros.size();++i){auto& s=macros[i];setup(s,Colour(macroColors[i]));s.setTextBoxStyle(Slider::NoTextBox,false,0,0);s.setTextValueSuffix("");s.setDoubleClickReturnValue(true,.5);s.setLookAndFeel(&rotary);addAndMakeVisible(s);macroAttachments[i]=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(p.state,macroIds[i],s);}
+  for(size_t i=0;i<macros.size();++i){auto& s=macros[i];setup(s,Colour(macroColors[i]));s.setTextBoxStyle(Slider::NoTextBox,false,0,0);s.setTextValueSuffix("");s.setDoubleClickReturnValue(true,.5);s.setName(String(macroIds[i]));s.setTooltip(String(macroIds[i]).replace("_"," "));s.setLookAndFeel(&rotary);addAndMakeVisible(s);macroAttachments[i]=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(p.state,macroIds[i],s);}
   const char* names[]={"Home","Presets","FX Rack","Vocal EQ","Space & Width","Settings","Vocal Pitch"};
   for(int i=0;i<7;++i){auto& tab=nav[(size_t)i];tab.setButtonText(names[i]);style(tab);tab.setLookAndFeel(&rotary);tab.onClick=[this,i]{setPage(i);};addAndMakeVisible(tab);}
   easy.setButtonText("Easy");pro.setButtonText("Pro");style(easy);style(pro);easy.setLookAndFeel(&rotary);pro.setLookAndFeel(&rotary);addAndMakeVisible(easy);addAndMakeVisible(pro);
@@ -317,9 +317,9 @@ public:
   text(g,proc.userPresets.activeName().isNotEmpty()?"USER CHAIN":proc.loadedPreset.load()>=0?"FACTORY CHAIN":"STARTING POINT",{217,199,650,20},13,0xffb58af6,true);
   text(g,proc.loadedName(),{217,218,650,30},25,0xfff3efff,true);
   text(g,"Factory browser",{42,206,96,44},13,0xffaaa7bd,false);
-  if(proMode)text(g,"A/B pending",{925,206,148,44},15,0xffaaa7bd,false);
+  if(proMode)text(g,"PRO VIEW",{925,206,148,44},15,0xffaaa7bd,false);
   text(g,"PROCESSING MODE",{1085,191,230,25},13,0xffb7b2c9,true);
-  panel(g,{1085,216,91,31},0xff302644,6);text(g,proc.getLatencySamples()>0?"Studio QA":"Record",{1090,217,88,29},14,0xfff3efff,true);
+  panel(g,{1085,216,91,31},0xff302644,6);text(g,proc.getLatencySamples()>0?"Studio":"Record",{1090,217,88,29},14,0xfff3efff,true);
   text(g,"Pitch page",{1182,217,132,29},14,0xffaaa7bd,false);
   text(g,"REPORTED LATENCY",{1322,191,142,24},12,0xffb7b2c9,true);
   text(g,String(proc.getLatencySamples())+" samples",{1322,214,142,22},17,0xff82e8c5,true);text(g,String(1000.*proc.getLatencySamples()/std::max(1.,proc.analyzerRate.load()),2)+" ms (ref.)",{1322,235,142,19},12,0xffaaa7bd,false);
@@ -348,7 +348,7 @@ public:
   text(g,"OUTPUT GAIN",{1300,685,140,35},15,0xfff69ac6,true);
   }
   panel(g,{0,958,1504,53},0xff11131e,0);
-  text(g,"LIBERTY MUSIC SOFTWARE",{26,959,350,49},14,0xffb8b3cb,true); centered(g,"One Plugin. 200 Vocal Chains. Find Your Sound.",{370,959,764,49},15,0xffb8b3cb); text(g,"VOCAL STUDIO / QA",{1280,959,220,49},14,0xffb8b3cb,true);
+  text(g,"LIBERTY MUSIC SOFTWARE",{26,959,350,49},14,0xffb8b3cb,true); centered(g,"One Plugin. 200 Vocal Chains. Find Your Sound.",{370,959,764,49},15,0xffb8b3cb); text(g,"VOCAL STUDIO / 0.6.1",{1280,959,220,49},14,0xffb8b3cb,true);
   real.restoreState();
  }
 private:
@@ -373,7 +373,7 @@ private:
  std::array<std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment>,8> macroAttachments;
  Slider input,output;
  std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment> a,b;
- void timerCallback() override {presets.setLoaded(proc.loadedPreset.load());if(currentPage==1)repaint();if(currentPage==0)repaint();if(currentPage==4)space.repaint();if(currentPage==6)pitch.refresh(proc.getLatencySamples());if(currentPage==3){eq.refresh(proc.analyzerRate.load());std::array<float,2048> frame{};if(proc.spectrum.read(frame)){fftData.fill(0.f);for(size_t i=0;i<frame.size();++i)fftData[i]=frame[i];window.multiplyWithWindowingTable(fftData.data(),2048);fft.performFrequencyOnlyForwardTransform(fftData.data());eq.updateSpectrum(fftData.data(),proc.analyzerRate.load());}}}
+ void timerCallback() override {presets.setLoaded(proc.loadedPreset.load());repaint(0,0,getWidth(),int(getHeight()*267.f/1011.f)+1);if(currentPage==0)repaint();if(currentPage==5)settings.refreshProcessing(proc.getLatencySamples(),proc.analyzerRate.load());if(currentPage==4)space.repaint();if(currentPage==6)pitch.refresh(proc.getLatencySamples());if(currentPage==3){eq.refresh(proc.analyzerRate.load());std::array<float,2048> frame{};if(proc.spectrum.read(frame)){fftData.fill(0.f);for(size_t i=0;i<frame.size();++i)fftData[i]=frame[i];window.multiplyWithWindowingTable(fftData.data(),2048);fft.performFrequencyOnlyForwardTransform(fftData.data());eq.updateSpectrum(fftData.data(),proc.analyzerRate.load());}}}
  static void setup(Slider& s,Colour c) {
   s.setSliderStyle(Slider::RotaryHorizontalVerticalDrag); s.setTextBoxStyle(Slider::TextBoxBelow,false,80,20);
   s.setColour(Slider::rotarySliderFillColourId,c); s.setColour(Slider::textBoxTextColourId,c);
