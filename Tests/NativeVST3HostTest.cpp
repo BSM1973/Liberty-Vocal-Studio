@@ -1,0 +1,67 @@
+#include <juce_audio_utils/juce_audio_utils.h>
+#include <cmath>
+#include <iostream>
+#include <memory>
+using namespace juce;
+
+static AudioProcessorParameter* named(AudioPluginInstance& p,const String& name){
+ for(auto* q:p.getParameters())if(q->getName(128)==name)return q;
+ return nullptr;
+}
+static bool impulse(AudioPluginInstance& p,int channels,int block,float expected){
+ AudioBuffer<float> audio(channels,block);MidiBuffer midi;audio.clear();
+ for(int c=0;c<channels;++c)audio.setSample(c,0,.25f);
+ p.processBlock(audio,midi);
+ for(int c=0;c<channels;++c)for(int i=0;i<block;++i){
+  const float x=audio.getSample(c,i);
+  if(!std::isfinite(x)||std::abs(x-(i==0?expected:0.f))>2e-4f)return false;
+ }
+ return true;
+}
+int main(int argc,char** argv){
+ if(argc!=2)return 1;
+ ScopedJuceInitialiser_GUI gui;
+ const File bundle=File::getCurrentWorkingDirectory().getChildFile(String::fromUTF8(argv[1]));
+ if(!bundle.exists()){std::cerr<<"Missing VST3 bundle: "<<bundle.getFullPathName()<<"\n";return 2;}
+ AudioPluginFormatManager manager;
+ manager.addFormat(new VST3PluginFormat());
+ OwnedArray<PluginDescription> descriptions;
+ manager.getFormat(0)->findAllTypesForFile(descriptions,bundle.getFullPathName());
+ if(descriptions.isEmpty()){std::cerr<<"No VST3 class discovered\n";return 3;}
+ const PluginDescription* description=nullptr;
+ for(auto* d:descriptions)if(d->name.containsIgnoreCase("LIBERTY VOCAL STUDIO")&&!d->isInstrument){description=d;break;}
+ if(!description)return 4;
+ int cases=0;
+ for(double rate:{44100.,48000.,96000.})for(int block:{32,128,512}){
+  String error;
+  auto p=manager.createPluginInstance(*description,rate,block,error);
+  if(!p){std::cerr<<"Instantiation: "<<error<<"\n";return 5;}
+  auto buses=p->getBusesLayout();
+  if(buses.inputBuses.isEmpty()||buses.outputBuses.isEmpty())return 6;
+  buses.inputBuses.set(0,AudioChannelSet::stereo());buses.outputBuses.set(0,AudioChannelSet::stereo());
+  if(!p->setBusesLayout(buses))return 7;
+  auto* gain=named(*p,"Input Gain");auto* output=named(*p,"Output Gain");
+  if(!gain||!output||!gain->isAutomatable()||!output->isAutomatable())return 8;
+  gain->setValueNotifyingHost(.5f);output->setValueNotifyingHost(.5f);
+  p->prepareToPlay(rate,block);
+  if(p->getLatencySamples()!=0||!impulse(*p,2,block,.25f))return 9;
+  p->releaseResources();
+  gain->setValueNotifyingHost(.625f);
+  MemoryBlock saved;p->getStateInformation(saved);if(saved.getSize()==0)return 10;
+  auto restored=manager.createPluginInstance(*description,rate,block,error);
+  if(!restored||!restored->setBusesLayout(buses))return 11;
+  restored->setStateInformation(saved.getData(),int(saved.getSize()));
+  auto* recalled=named(*restored,"Input Gain");
+  if(!recalled||std::abs(recalled->getValue()-.625f)>1e-4f)return 12;
+  restored->prepareToPlay(rate,block);
+  if(restored->getLatencySamples()!=0||!impulse(*restored,2,block,.25f*std::pow(10.f,6.f/20.f)))return 13;
+  restored->releaseResources();
+  if(!p->hasEditor())return 14;
+  std::unique_ptr<AudioProcessorEditor> editor(p->createEditorIfNeeded());
+  if(!editor||editor->getWidth()<=0||editor->getHeight()<=0)return 15;
+  editor.reset();
+  std::cout<<"VST3 binary host case: "<<rate<<","<<block<<",parameters="<<p->getParameters().size()<<"\n";
+  ++cases;
+ }
+ std::cout<<"VST3 native binary cases: "<<cases<<"\n";return cases==9?0:16;
+}

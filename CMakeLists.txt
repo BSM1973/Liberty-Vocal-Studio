@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(LibertyVocalStudio VERSION 0.6.2 LANGUAGES C CXX)
+project(LibertyVocalStudio VERSION 0.6.3 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 include(FetchContent)
@@ -323,3 +323,11 @@ target_include_directories(ProfessionalAutomationTest PRIVATE Source)
 target_compile_definitions(ProfessionalAutomationTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(ProfessionalAutomationTest PRIVATE LibertyVocalStudio juce::juce_audio_utils)
 add_test(NAME ProfessionalAutomationTest COMMAND ProfessionalAutomationTest)
+
+# Independent host: do not link the plugin processor into this executable.
+juce_add_console_app(NativeVST3HostTest PRODUCT_NAME "NativeVST3HostTest")
+target_sources(NativeVST3HostTest PRIVATE Tests/NativeVST3HostTest.cpp)
+target_compile_definitions(NativeVST3HostTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=1)
+target_link_libraries(NativeVST3HostTest PRIVATE juce::juce_audio_utils)
+add_dependencies(NativeVST3HostTest LibertyVocalStudio_VST3)
+add_test(NAME NativeVST3HostTest COMMAND NativeVST3HostTest "${CMAKE_BINARY_DIR}/LibertyVocalStudio_artefacts/$<CONFIG>/VST3/LIBERTY VOCAL STUDIO.vst3")

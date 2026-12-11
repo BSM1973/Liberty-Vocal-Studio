@@ -30,6 +30,19 @@ jobs:
         run: cmake --build build --config Release --parallel 2
       - name: Tests
         run: ctest --test-dir build -C Release --verbose
+      - name: Validate compiled Audio Unit
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="build/LibertyVocalStudio_artefacts/Release/AU/LIBERTY VOCAL STUDIO.component"
+          test -d "$bundle"
+          target="$HOME/Library/Audio/Plug-Ins/Components/LIBERTY VOCAL STUDIO.component"
+          mkdir -p "$(dirname "$target")"
+          ditto "$bundle" "$target"
+          read -r type subtype manufacturer < <(python3 -c 'import plistlib,sys; p=plistlib.load(open(sys.argv[1],"rb")); c=p["AudioComponents"][0]; print(c["type"],c["subtype"],c["manufacturer"])' "$target/Contents/Info.plist")
+          echo "Validating Audio Unit $type $subtype $manufacturer"
+          /usr/bin/auval -v "$type" "$subtype" "$manufacturer"
       - uses: actions/upload-artifact@v4
         with:
           name: Liberty-Vocal-Studio-${{ matrix.name }}
