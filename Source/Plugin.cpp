@@ -157,7 +157,7 @@ public:
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"macro_width",1},"Width",NormalisableRange<float>{0.f,1.f,.001f},.5f));
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"macro_space",1},"Space",NormalisableRange<float>{0.f,1.f,.001f},.5f));
   p.add(std::make_unique<AudioParameterBool>(ParameterID{"pitch_analysis_enabled",1},"Pitch Analysis QA",false));
-  p.add(std::make_unique<AudioParameterChoice>(ParameterID{"pitch_studio",1},"Processing Mode",StringArray{"Record","Studio QA"},0));
+  p.add(std::make_unique<AudioParameterChoice>(ParameterID{"pitch_studio",1},"Processing Mode",StringArray{"Record","Studio QA"},0,AudioParameterChoiceAttributes{}.withAutomatable(false)));
   p.add(std::make_unique<AudioParameterChoice>(ParameterID{"pitch_root",1},"Pitch Key",StringArray{"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"},0));
   p.add(std::make_unique<AudioParameterChoice>(ParameterID{"pitch_scale",1},"Pitch Scale",StringArray{"Chromatic","Major","Minor","Harmonic Minor","Melodic Minor","Major Pentatonic","Minor Pentatonic","Dorian","Phrygian","Mixolydian","Blues"},0));
   p.add(std::make_unique<AudioParameterChoice>(ParameterID{"pitch_mode",1},"Pitch Character",StringArray{"Natural","Hard Tune"},0));
@@ -166,7 +166,7 @@ public:
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"pitch_speed",1},"Pitch Retune ms",NormalisableRange<float>{0.1f,150.0f,0.1f},35.0f));
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"pitch_humanize",1},"Pitch Humanize %",NormalisableRange<float>{0.0f,100.0f,1.0f},50.0f));
   p.add(std::make_unique<AudioParameterBool>(ParameterID{"pitch_midi_target",1},"Pitch MIDI Target",false));
-  p.add(std::make_unique<AudioParameterBool>(ParameterID{"pitch_formants_qa",1},"Adaptive Formants QA (restart)",false));
+  p.add(std::make_unique<AudioParameterBool>(ParameterID{"pitch_formants_qa",1},"Adaptive Formants QA (restart)",false,AudioParameterBoolAttributes{}.withAutomatable(false)));
   return p;
  }
  const String getName() const override { return "LIBERTY VOCAL STUDIO"; }
