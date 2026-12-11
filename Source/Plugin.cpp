@@ -348,7 +348,7 @@ public:
   text(g,"OUTPUT GAIN",{1300,685,140,35},15,0xfff69ac6,true);
   }
   panel(g,{0,958,1504,53},0xff11131e,0);
-  text(g,"LIBERTY MUSIC SOFTWARE",{26,959,350,49},14,0xffb8b3cb,true); centered(g,"One Plugin. 200 Vocal Chains. Find Your Sound.",{370,959,764,49},15,0xffb8b3cb); text(g,"VOCAL STUDIO / 0.6.1",{1280,959,220,49},14,0xffb8b3cb,true);
+  text(g,"LIBERTY MUSIC SOFTWARE",{26,959,350,49},14,0xffb8b3cb,true); centered(g,"One Plugin. 200 Vocal Chains. Find Your Sound.",{370,959,764,49},15,0xffb8b3cb); text(g,String("VOCAL STUDIO / ")+JucePlugin_VersionString,{1280,959,220,49},14,0xffb8b3cb,true);
   real.restoreState();
  }
 private:
