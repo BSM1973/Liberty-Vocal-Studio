@@ -1,0 +1,71 @@
+name: Vocal Studio package frozen RC
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/package-release.yml'
+      - 'packaging/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            name: macOS-arm64
+          - os: windows-2022
+            name: Windows-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download frozen validated binaries
+        uses: actions/download-artifact@v4
+        with:
+          name: Liberty-Vocal-Studio-${{ matrix.name }}
+          run-id: 48823151393
+          github-token: ${{ github.token }}
+          path: frozen
+      - name: Verify and stage frozen binaries
+        run: python packaging/verify_frozen.py --root frozen --platform "${{ matrix.name }}" --stage stage
+      - name: Build unsigned macOS installer
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          pkgbuild --root stage --identifier com.libertymusicsoftware.vocalstudio.pkg --version 0.9.0 --install-location / "dist/Liberty-Vocal-Studio-0.9.0-macOS-arm64.pkg"
+          pkgutil --expand-full "dist/Liberty-Vocal-Studio-0.9.0-macOS-arm64.pkg" "$RUNNER_TEMP/lvs-expanded"
+          test -d "$RUNNER_TEMP/lvs-expanded/Payload/Library/Audio/Plug-Ins/Components/LIBERTY VOCAL STUDIO.component"
+          test -d "$RUNNER_TEMP/lvs-expanded/Payload/Library/Audio/Plug-Ins/VST3/LIBERTY VOCAL STUDIO.vst3"
+      - name: Build unsigned Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed" }
+          }
+          if (!(Test-Path $iscc)) { throw "ISCC.exe not found" }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          & $iscc "packaging/windows/LibertyVocalStudio.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Installer compilation failed" }
+          if (!(Test-Path "dist/Liberty-Vocal-Studio-0.9.0-Windows-x64.exe")) { throw "Missing installer" }
+      - name: Hash installer and retain source manifest
+        shell: bash
+        run: |
+          cp frozen/release-manifest.json dist/source-manifest.json
+          python -c 'import pathlib,hashlib; p=pathlib.Path("dist"); files=sorted(x for x in p.iterdir() if x.suffix in (".exe",".pkg")); assert len(files)==1; (p/"SHA256SUMS.txt").write_text("".join(hashlib.sha256(x.read_bytes()).hexdigest()+"  "+x.name+"\n" for x in files),encoding="utf-8")'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Liberty-Vocal-Studio-0.9.0-unsigned-installer-${{ matrix.name }}
+          path: dist/
+          if-no-files-found: error
