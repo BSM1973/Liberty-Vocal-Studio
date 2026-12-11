@@ -68,6 +68,11 @@ jobs:
           fi
           echo "Validating Audio Unit $type $subtype $manufacturer"
           /usr/bin/auval -v "$type" "$subtype" "$manufacturer"
+      - name: Verify release candidate binaries and generate checksums
+        shell: bash
+        run: |
+          version=$(python -c 'import re; print(re.search(r"project\(LibertyVocalStudio VERSION ([0-9.]+)",open("CMakeLists.txt").read()).group(1))')
+          python scripts/release_manifest.py --root "build/LibertyVocalStudio_artefacts/Release" --platform "${{ matrix.name }}" --version "$version" --commit "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --output "build/LibertyVocalStudio_artefacts/Release/release-manifest.json"
       - uses: actions/upload-artifact@v4
         with:
           name: Liberty-Vocal-Studio-${{ matrix.name }}
