@@ -1,0 +1,128 @@
+name: Vocal Studio final installer qualification
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/qualify-installers.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: BSM1973/Liberty-ECHO-86
+          run-id: 48869857036
+          artifact-ids: 16567236294
+          merge-multiple: true
+          path: delivery
+      - name: Verify actual notarized delivery
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd delivery
+          pkg="LIBERTY-vocal-studio-macOS-ARM64-v0.9.0-SIGNED-NOTARIZED.pkg"
+          shasum -a 256 -c "$pkg.sha256"
+          /usr/sbin/pkgutil --check-signature "$pkg"
+          /usr/bin/xcrun stapler validate "$pkg"
+          /usr/sbin/spctl --assess --type install --verbose=2 "$pkg"
+      - name: Install signed package, compare payload and validate installed AU
+        shell: bash
+        run: |
+          set -euo pipefail
+          pkg="delivery/LIBERTY-vocal-studio-macOS-ARM64-v0.9.0-SIGNED-NOTARIZED.pkg"
+          receipt="com.libertymusicsoftware.vocal-studio.installer"
+          au="/Library/Audio/Plug-Ins/Components/LIBERTY VOCAL STUDIO.component"
+          vst="/Library/Audio/Plug-Ins/VST3/LIBERTY VOCAL STUDIO.vst3"
+          test ! -e "$au"
+          test ! -e "$vst"
+          pkgutil --expand-full "$pkg" "$RUNNER_TEMP/lvs-signed-expanded"
+          sudo /usr/sbin/installer -pkg "$pkg" -target /
+          pkgutil --pkg-info "$receipt"
+          for bundle in "$au" "$vst"; do
+            test -d "$bundle"
+            diff -qr "$RUNNER_TEMP/lvs-signed-expanded/Payload$bundle" "$bundle"
+            /usr/bin/codesign --verify --deep --strict --verbose=2 "$bundle"
+            signature="$(/usr/bin/codesign --display --verbose=2 "$bundle" 2>&1)"
+            grep -Fq 'Authority=Developer ID Application:' <<< "$signature"
+            plist="$bundle/Contents/Info.plist"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = 0.9.0
+            exe="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")"
+            test -x "$bundle/Contents/MacOS/$exe"
+            test "$(/usr/bin/lipo -archs "$bundle/Contents/MacOS/$exe")" = arm64
+          done
+          /usr/bin/killall -u "$(id -un)" AudioComponentRegistrar 2>/dev/null || true
+          validated=0
+          for attempt in 1 2 3 4 5; do
+            if /usr/bin/auval -v aumf Lvst Lbms > "$RUNNER_TEMP/lvs-auval.txt" 2>&1 && grep -Fq 'AU VALIDATION SUCCEEDED' "$RUNNER_TEMP/lvs-auval.txt"; then
+              validated=1
+              break
+            fi
+            sleep 5
+          done
+          cat "$RUNNER_TEMP/lvs-auval.txt"
+          test "$validated" = 1
+          echo "Installed notarized AU/VST3 payload and Apple AU validation passed."
+      - name: Remove only product bundles and receipt from ephemeral runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo rm -rf "/Library/Audio/Plug-Ins/Components/LIBERTY VOCAL STUDIO.component" "/Library/Audio/Plug-Ins/VST3/LIBERTY VOCAL STUDIO.vst3"
+          sudo pkgutil --forget com.libertymusicsoftware.vocal-studio.installer
+          test ! -e "/Library/Audio/Plug-Ins/Components/LIBERTY VOCAL STUDIO.component"
+          test ! -e "/Library/Audio/Plug-Ins/VST3/LIBERTY VOCAL STUDIO.vst3"
+          echo "Manual removal procedure verified; no macOS uninstaller claimed."
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Vocal-Studio-installed-AUVAL
+          path: ${{ runner.temp }}/lvs-auval.txt
+          if-no-files-found: warn
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48844398723
+          artifact-ids: 16555470828
+          merge-multiple: true
+          path: delivery
+      - name: Verify, install, compare and uninstall exact EXE
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path 'delivery/Liberty-Vocal-Studio-0.9.0-Windows-x64.exe').Path
+          $expected = ((Get-Content 'delivery/SHA256SUMS.txt' -Raw).Trim() -split '\s+')[0]
+          if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $expected) { throw 'Installer hash mismatch' }
+          $manifest = Get-Content 'delivery/source-manifest.json' -Raw | ConvertFrom-Json
+          if ($manifest.commit -ne '13962baf22ae86ca23bcbf8705c819b688d8d220' -or $manifest.run_id -ne '48823151393' -or $manifest.version -ne '0.9.0' -or $manifest.platform -ne 'Windows-x64') { throw 'Wrong source manifest' }
+          $bundle = Join-Path $env:CommonProgramFiles 'VST3\LIBERTY VOCAL STUDIO.vst3'
+          if (Test-Path -LiteralPath $bundle) { throw 'Unexpected pre-existing plugin' }
+          $p = Start-Process -FilePath $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installation failed: $($p.ExitCode)" }
+          $entry = @($manifest.bundles | Where-Object format -eq 'VST3')
+          if ($entry.Count -ne 1 -or $entry[0].architecture -ne 'x86_64') { throw 'Wrong manifest bundle' }
+          $files = @($entry[0].files)
+          $installed = @(Get-ChildItem -LiteralPath $bundle -Recurse -File)
+          if ($files.Count -eq 0 -or $files.Count -ne $installed.Count) { throw 'Installed file count mismatch' }
+          foreach ($f in $files) {
+            $prefix = 'VST3/LIBERTY VOCAL STUDIO.vst3/'
+            if (!$f.path.StartsWith($prefix) -or $f.path.Contains('..')) { throw 'Invalid manifest path' }
+            $path = Join-Path $bundle $f.path.Substring($prefix.Length)
+            if ((Get-Item -LiteralPath $path).Length -ne $f.bytes -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $f.sha256) { throw "Installed file mismatch: $path" }
+          }
+          Write-Host "PASS: exact frozen VST3 installed ($($files.Count) files)"
+          $uninstallDir = Join-Path $env:ProgramData 'Liberty Music Software\Vocal Studio\Uninstall'
+          $uninstaller = @(Get-ChildItem -LiteralPath $uninstallDir -Filter 'unins*.exe' -File)
+          if ($uninstaller.Count -ne 1) { throw 'Uninstaller not found or ambiguous' }
+          $p = Start-Process -FilePath $uninstaller[0].FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Uninstallation failed: $($p.ExitCode)" }
+          if (Test-Path -LiteralPath $bundle) { throw 'Plugin bundle remains after uninstall' }
+          Write-Host 'PASS: installer and uninstaller verified on ephemeral Windows runner. EXE remains unsigned.'
