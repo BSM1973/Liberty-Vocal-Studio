@@ -21,6 +21,16 @@ def sha256(path):
             digest.update(chunk)
     return digest.hexdigest()
 
+def parse_moduleinfo(source):
+    """Allow JUCE/VST3 trailing commas without changing quoted strings or files."""
+    try:
+        return json.loads(source)
+    except json.JSONDecodeError:
+        # Match complete JSON string tokens before considering structural commas.
+        tokens = re.compile(r'"(?:\\.|[^"\\])*"|,(?=\s*[}\]])')
+        normalized = tokens.sub(lambda m: "" if m.group(0) == "," else m.group(0), source)
+        return json.loads(normalized)
+
 def architecture(path, platform):
     with path.open("rb") as stream:
         if platform == "macOS-arm64":
@@ -65,7 +75,7 @@ def main():
         if fmt == "VST3":
             module = bundle / "Contents" / "Resources" / "moduleinfo.json"
             with module.open(encoding="utf-8-sig") as stream:
-                meta = json.load(stream)
+                meta = parse_moduleinfo(stream.read())
             require(str(meta.get("Version")) == args.version, f"VST3 module version mismatch: {bundle}")
         if fmt == "AU":
             require(any(c.get("type") == "aumf" and c.get("subtype") == "Lvst" and c.get("manufacturer") == "Lbms"
