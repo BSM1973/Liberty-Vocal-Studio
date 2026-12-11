@@ -37,10 +37,35 @@ jobs:
           set -euo pipefail
           bundle="build/LibertyVocalStudio_artefacts/Release/AU/LIBERTY VOCAL STUDIO.component"
           test -d "$bundle"
-          target="$HOME/Library/Audio/Plug-Ins/Components/LIBERTY VOCAL STUDIO.component"
-          mkdir -p "$(dirname "$target")"
-          ditto "$bundle" "$target"
-          read -r type subtype manufacturer < <(python3 -c 'import plistlib,sys; p=plistlib.load(open(sys.argv[1],"rb")); c=p["AudioComponents"][0]; print(c["type"],c["subtype"],c["manufacturer"])' "$target/Contents/Info.plist")
+          # Install in the system-wide Components directory of the ephemeral runner.
+          target="/Library/Audio/Plug-Ins/Components/LIBERTY VOCAL STUDIO.component"
+          sudo mkdir -p "$(dirname "$target")"
+          sudo ditto "$bundle" "$target"
+          plist="$target/Contents/Info.plist"
+          /usr/bin/plutil -lint "$plist"
+          read -r type subtype manufacturer < <(python3 -c 'import plistlib,sys; p=plistlib.load(open(sys.argv[1],"rb")); c=p["AudioComponents"][0]; print(c["type"],c["subtype"],c["manufacturer"])' "$plist")
+          executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")"
+          /usr/bin/file "$target/Contents/MacOS/$executable"
+          # Sign only the installed validation copy; release artifacts are unchanged.
+          sudo /usr/bin/codesign --force --sign - "$target"
+          /usr/bin/codesign --verify --strict --verbose=2 "$target"
+          # Refresh the current user's registrar, then allow bounded discovery time.
+          /usr/bin/killall -u "$(id -un)" AudioComponentRegistrar 2>/dev/null || true
+          listing="$RUNNER_TEMP/liberty-au-components.txt"
+          discovered=0
+          for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            if /usr/bin/auval -a > "$listing" 2>&1 && awk -v t="$type" -v s="$subtype" -v m="$manufacturer" '$1==t && $2==s && $3==m {found=1} END {exit !found}' "$listing"; then
+              echo "Audio Unit discovered on attempt $attempt"
+              discovered=1
+              break
+            fi
+            echo "Audio Unit not yet listed (attempt $attempt/12)"
+            sleep 5
+          done
+          if [ "$discovered" -ne 1 ]; then
+            echo "::warning::Audio Unit not found in enumeration; running mandatory direct validation for diagnostics"
+            cat "$listing"
+          fi
           echo "Validating Audio Unit $type $subtype $manufacturer"
           /usr/bin/auval -v "$type" "$subtype" "$manufacturer"
       - uses: actions/upload-artifact@v4
