@@ -1,16 +1,8 @@
 #pragma once
-#include "VisualPrimitives.h"
+#include "ProMenuLook.h"
 namespace liberty::ui {
-class RotaryLook final : public LookAndFeel_V4 {
+class RotaryLook final : public ProMenuLook {
 public:
- void drawButtonBackground(Graphics& g,Button& button,const Colour&,bool hovered,bool down) override {
-  const bool tab=button.getHeight()>button.getWidth()/3&&button.getButtonText()!="Easy"&&button.getButtonText()!="Pro";
-  auto r=button.getLocalBounds().toFloat();
-  if(tab){if(button.getToggleState()||hovered){g.setGradientFill(ColourGradient(Colour(0xff191827),0.f,0.f,Colour(0xff302644),0.f,r.getBottom(),false));g.fillRect(r);}if(button.getToggleState()){g.setColour(Colour(0xffb58af6));g.fillRect(r.getX()+8.f,r.getBottom()-3.f,r.getWidth()-16.f,2.f);}}
-  else {g.setColour(Colour(button.getToggleState()?0xff302644:0xff131420));g.fillRoundedRectangle(r.reduced(1.f),6.f);g.setColour(Colour(button.getToggleState()?0xff685187:0xff343447));g.drawRoundedRectangle(r.reduced(1.f),6.f,1.f);}
-  if(down){g.setColour(Colours::white.withAlpha(.06f));g.fillRoundedRectangle(r,4.f);}
- }
- Font getTextButtonFont(TextButton& button,int h) override {return Font(FontOptions(jlimit(11.f,19.f,float(h)*.31f),Font::bold));}
  void drawRotarySlider(Graphics& g,int x,int y,int w,int h,float pos,float start,float end,Slider& slider) override {
   auto r=Rectangle<float>(float(x),float(y),float(w),float(h)).reduced(5.f);float radius=jmin(r.getWidth(),r.getHeight())*.46f;
   auto c=r.getCentre();const auto accent=slider.findColour(Slider::rotarySliderFillColourId);float angle=start+(end-start)*pos;

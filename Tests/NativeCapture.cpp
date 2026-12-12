@@ -1,5 +1,6 @@
 #include "LanguageTestHelper.h"
 #include "../Source/UI/Language.h"
+#include "../Source/UI/ProMenuLook.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <memory>
 #include <array>
@@ -24,6 +25,26 @@ static bool capture(Component& editor,const File& folder,const String& name){
  if(!stream.openedOk())return false;
  PNGImageFormat png;return png.writeImageToStream(img,stream);
 }
+static bool styledMenus(Component& root,int& count){
+ if(auto* b=dynamic_cast<ComboBox*>(&root)){
+  if(dynamic_cast<liberty::ui::ProMenuLook*>(&b->getLookAndFeel())==nullptr)return false;
+  ++count;
+ }
+ for(int i=0;i<root.getNumChildComponents();++i)if(!styledMenus(*root.getChildComponent(i),count))return false;
+ return true;
+}
+static bool menuSample(ComboBox& box,const File& folder,const String& name){
+ auto* look=dynamic_cast<liberty::ui::ProMenuLook*>(&box.getLookAndFeel());if(!look)return false;
+ const int count=box.getNumItems();if(count!=2)return false;
+ int w=0,h=0,iw=0,ih=0;
+ for(int i=0;i<count;++i){look->getIdealPopupMenuItemSize(box.getItemText(i),false,34,iw,ih);if(ih<34||iw<180)return false;w=jmax(w,iw);h=jmax(h,ih);}
+ w=jmax(w,box.getWidth());const int border=look->getPopupMenuBorderSize();
+ Image img(Image::ARGB,w+border*2,h*count+border*2,true);Graphics g(img);
+ look->drawPopupMenuBackground(g,img.getWidth(),img.getHeight());
+ for(int i=0;i<count;++i)look->drawPopupMenuItem(g,{border,border+i*h,w,h},false,true,i==1,box.getSelectedId()==box.getItemId(i),false,box.getItemText(i),{},nullptr,nullptr);
+ auto file=folder.getChildFile(name+".png");file.deleteFile();FileOutputStream stream(file);PNGImageFormat png;
+ return stream.openedOk()&&png.writeImageToStream(img,stream);
+}
 int main(int argc,char** argv){
  if(argc!=2)return 1;
  ScopedJuceInitialiser_GUI init;
@@ -33,12 +54,14 @@ int main(int argc,char** argv){
  std::unique_ptr<AudioProcessorEditor> editor(p->createEditor());if(!editor)return 4;
  editor->setVisible(true);
  auto* language=languageSelector(*editor);if(!language||language->getSelectedId()!=1||language->getText()!=liberty::ui::utf8(u8"Fran\u00e7ais"))return 10;
+ int comboCount=0;if(!styledMenus(*editor,comboCount)||comboCount<12)return 13;
  for(int lang:{1,2}){
  language->setSelectedId(lang,sendNotificationSync);
  auto tr=[&](const char* s){return liberty::ui::translated(s,lang==1);};
  String prefix=lang==1?"fr-":"en-";
  for(int width:{900,1200,1500,1800}){
   editor->setSize(width,(width*1011+752)/1504);
+  if(!menuSample(*language,folder,prefix+"menu-render-"+String(width)))return 14;
   if(!click(*editor,tr("Easy"))||!click(*editor,tr("Home"))||!capture(*editor,folder,prefix+"easy-home-"+String(width)))return 5;
   if(!click(*editor,tr("Presets"))||!capture(*editor,folder,prefix+"easy-presets-"+String(width)))return 6;
   if(findButton(*editor,tr("FX Rack"))||findButton(*editor,tr("Vocal Pitch")))return 9;
@@ -50,6 +73,6 @@ int main(int argc,char** argv){
  MemoryBlock saved;p->getStateInformation(saved);std::unique_ptr<AudioProcessor> restored(createPluginFilter());restored->setStateInformation(saved.getData(),int(saved.getSize()));std::unique_ptr<AudioProcessorEditor> restoredEditor(restored->createEditor());if(!restoredEditor||!languageSelector(*restoredEditor)||languageSelector(*restoredEditor)->getSelectedId()!=2)return 11;
  if(liberty::ui::translated("CLARITY",true)!=String::fromUTF8("CLART\xc3\x89")||liberty::ui::translated("Settings",true)!=String::fromUTF8("R\xc3\xa9glages"))return 12;
  restoredEditor.reset();
- std::cout<<"Native editor captures: 72 (two languages, four widths, nine views)\n";
+ std::cout<<"Native editor captures: 72 + 8 popup renderer samples (two languages, four widths)\n";
  editor.reset();p->releaseResources();return 0;
 }

@@ -279,16 +279,17 @@ public:
   const char* macroIds[]={"macro_body","macro_clarity","macro_presence","macro_dynamics","macro_color","macro_air","macro_width","macro_space"};const unsigned macroColors[]={0xffb58af6,0xff73d9f2,0xfff77db8,0xffffa46e,0xffb29aff,0xff6ed8ef,0xff70e4bd,0xffed91d5};
   for(size_t i=0;i<macros.size();++i){auto& s=macros[i];setup(s,Colour(macroColors[i]));s.setTextBoxStyle(Slider::NoTextBox,false,0,0);s.setTextValueSuffix("");s.setDoubleClickReturnValue(true,.5);s.setName(String(macroIds[i]));s.setTooltip(String(macroIds[i]).replace("_"," "));s.setLookAndFeel(&rotary);addAndMakeVisible(s);macroAttachments[i]=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(p.state,macroIds[i],s);}
   const char* names[]={"Home","Presets","FX Rack","Vocal EQ","Space & Width","Settings","Vocal Pitch"};
-  for(int i=0;i<7;++i){auto& tab=nav[(size_t)i];tab.setButtonText(names[i]);style(tab);tab.setLookAndFeel(&rotary);tab.onClick=[this,i]{setPage(i);};addAndMakeVisible(tab);}
+  for(int i=0;i<7;++i){auto& tab=nav[(size_t)i];tab.setButtonText(names[i]);tab.setComponentID("nav-"+String(i));style(tab);tab.setLookAndFeel(&rotary);tab.onClick=[this,i]{setPage(i);};addAndMakeVisible(tab);}
   easy.setButtonText("Easy");pro.setButtonText("Pro");style(easy);style(pro);easy.setLookAndFeel(&rotary);pro.setLookAndFeel(&rotary);addAndMakeVisible(easy);addAndMakeVisible(pro);
   language.setComponentID("ui-language");language.setName("Language / Langue");language.addItem(liberty::ui::utf8(u8"Fran\u00e7ais"),1);language.addItem("English",2);language.setColour(ComboBox::backgroundColourId,Colour(0xff191827));language.setColour(ComboBox::textColourId,Colour(0xfff2ecff));addAndMakeVisible(language);language.onChange=[this]{proc.frenchUi.store(language.getSelectedId()!=2);applyLanguage();};applyLanguage();
   easy.onClick=[this]{setMode(false);};pro.onClick=[this]{setMode(true);};
   addChildComponent(presets);addChildComponent(rack);addChildComponent(eq);addChildComponent(space);addChildComponent(settings);addChildComponent(pitch);
+  liberty::ui::attachProMenus(*this,&rotary);
   settings.onSize=[this](int w){setSize(w,liberty::ui::heightFor(w));};
   settings.onReset=[this]{resetGains();};
   setResizable(true,true);setResizeLimits(900,liberty::ui::heightFor(900),1800,liberty::ui::heightFor(1800));if(auto* c=getConstrainer())c->setFixedAspectRatio(1504.0/1011.0);setSize(1200,liberty::ui::heightFor(1200));setMode(false);startTimerHz(30);
  }
- ~VocalEditor() override {input.setLookAndFeel(nullptr);output.setLookAndFeel(nullptr);for(auto& t:nav)t.setLookAndFeel(nullptr);easy.setLookAndFeel(nullptr);pro.setLookAndFeel(nullptr);for(auto& s:macros)s.setLookAndFeel(nullptr);}
+ ~VocalEditor() override {stopTimer();liberty::ui::attachProMenus(*this,nullptr);input.setLookAndFeel(nullptr);output.setLookAndFeel(nullptr);for(auto& t:nav)t.setLookAndFeel(nullptr);easy.setLookAndFeel(nullptr);pro.setLookAndFeel(nullptr);for(auto& s:macros)s.setLookAndFeel(nullptr);}
  void resized() override {
   auto s=getLocalBounds().toFloat();
   const float sx=s.getWidth()/1504.f, sy=s.getHeight()/1011.f;
@@ -310,7 +311,7 @@ public:
   text(g,"ONE PLUGIN / 200 VOCAL CHAINS",{820,25,278,40},14,0xffb7b2c9,true);
   panel(g,{0,100,1504,66},0xff171724,0);
   text(g,"VOCAL MULTI-EFFECTS",{1235,111,240,45},15,0xff82e8c5,true);
-  auto tab=liberty::ui::tabs[(size_t)currentPage];g.setColour(Colour(0xffb68aff));g.fillRect(tab.x+10,162,tab.w-20,3);
+  // Selected tab indicator is drawn by the shared professional menu look.
   panel(g,{26,182,1444,85},0xff232238,14);
   panel(g,{148,194,proMode?759.f:926.f,60},0xff131420,10);
   g.setColour(Colour(0xff645081));g.drawRoundedRectangle(Rectangle<float>{148,194,proMode?759.f:926.f,60},10.f,1.3f);
