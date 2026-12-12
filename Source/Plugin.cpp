@@ -38,7 +38,7 @@ using namespace juce;
 
 class VocalProcessor final : public AudioProcessor {
 public:
- const std::vector<liberty::presets::Chain> factoryBank=liberty::presets::makeBank();std::atomic<int> loadedPreset{-1};liberty::presets::LibraryHistory presetHistory;liberty::presets::ProjectUserBank userPresets;
+ const std::vector<liberty::presets::Chain> factoryBank=liberty::presets::makeBank();std::atomic<int> loadedPreset{-1};std::atomic<bool> frenchUi{true};liberty::presets::LibraryHistory presetHistory;liberty::presets::ProjectUserBank userPresets;
  bool loadFactory(int i){if(i<0||i>=int(factoryBank.size())||!liberty::presets::apply(*this,factoryBank[size_t(i)]))return false;userPresets.clearActive();loadedPreset.store(i);presetHistory.record(factoryBank[size_t(i)].id);return true;}
  String loadedName()const{auto name=userPresets.activeName();if(name.isNotEmpty())return name;int i=loadedPreset.load();return i>=0&&i<int(factoryBank.size())?String(factoryBank[size_t(i)].name):String("Studio Starting Point");}
  AudioProcessorValueTreeState state{*this,nullptr,"VocalStudio",makeLayout()};
@@ -244,8 +244,8 @@ public:
  }
  bool hasEditor() const override { return true; }
  AudioProcessorEditor* createEditor() override;
- void getStateInformation(MemoryBlock& b) override { auto snapshot=state.copyState();int i=loadedPreset.load();snapshot.setProperty("factoryPresetId",i>=0&&i<int(factoryBank.size())?String(factoryBank[size_t(i)].id):String(),nullptr);auto h=presetHistory.snapshot();StringArray stars,recent;for(auto& id:h.favorites)stars.add(String(id));for(auto& id:h.recent)recent.add(String(id));snapshot.setProperty("factoryFavorites",stars.joinIntoString(","),nullptr);snapshot.setProperty("factoryRecent",recent.joinIntoString(","),nullptr);auto old=snapshot.getChildWithName("LibertyUserPresets");if(old.isValid())snapshot.removeChild(old,nullptr);snapshot.addChild(userPresets.snapshot(),-1,nullptr);if(auto xml=snapshot.createXml())copyXmlToBinary(*xml,b); }
- void setStateInformation(const void* d,int n) override {if(auto xml=getXmlFromBinary(d,n))if(xml->hasTagName(state.state.getType())){auto restored=ValueTree::fromXml(*xml);auto userRoot=restored.getChildWithName("LibertyUserPresets");if(!userPresets.restore(userRoot,*this))return;if(userRoot.isValid())restored.removeChild(userRoot,nullptr);auto id=restored.getProperty("factoryPresetId").toString();int i=-1;for(size_t k=0;k<factoryBank.size();++k)if(id==String(factoryBank[k].id)){i=int(k);break;}liberty::presets::LibraryHistory::Snapshot h;for(auto& id:StringArray::fromTokens(restored.getProperty("factoryFavorites").toString(),",",""))h.favorites.push_back(id.toStdString());for(auto& id:StringArray::fromTokens(restored.getProperty("factoryRecent").toString(),",",""))h.recent.push_back(id.toStdString());presetHistory.restore(std::move(h),factoryBank);state.replaceState(restored);loadedPreset.store(i);}}
+ void getStateInformation(MemoryBlock& b) override { auto snapshot=state.copyState();snapshot.setProperty("uiLanguage",frenchUi.load()?"fr":"en",nullptr);int i=loadedPreset.load();snapshot.setProperty("factoryPresetId",i>=0&&i<int(factoryBank.size())?String(factoryBank[size_t(i)].id):String(),nullptr);auto h=presetHistory.snapshot();StringArray stars,recent;for(auto& id:h.favorites)stars.add(String(id));for(auto& id:h.recent)recent.add(String(id));snapshot.setProperty("factoryFavorites",stars.joinIntoString(","),nullptr);snapshot.setProperty("factoryRecent",recent.joinIntoString(","),nullptr);auto old=snapshot.getChildWithName("LibertyUserPresets");if(old.isValid())snapshot.removeChild(old,nullptr);snapshot.addChild(userPresets.snapshot(),-1,nullptr);if(auto xml=snapshot.createXml())copyXmlToBinary(*xml,b); }
+ void setStateInformation(const void* d,int n) override {if(auto xml=getXmlFromBinary(d,n))if(xml->hasTagName(state.state.getType())){auto restored=ValueTree::fromXml(*xml);auto userRoot=restored.getChildWithName("LibertyUserPresets");if(!userPresets.restore(userRoot,*this))return;if(userRoot.isValid())restored.removeChild(userRoot,nullptr);auto id=restored.getProperty("factoryPresetId").toString();int i=-1;for(size_t k=0;k<factoryBank.size();++k)if(id==String(factoryBank[k].id)){i=int(k);break;}liberty::presets::LibraryHistory::Snapshot h;for(auto& id:StringArray::fromTokens(restored.getProperty("factoryFavorites").toString(),",",""))h.favorites.push_back(id.toStdString());for(auto& id:StringArray::fromTokens(restored.getProperty("factoryRecent").toString(),",",""))h.recent.push_back(id.toStdString());presetHistory.restore(std::move(h),factoryBank);frenchUi.store(restored.getProperty("uiLanguage","fr").toString()!="en");state.replaceState(restored);loadedPreset.store(i);}}
 private:
  std::atomic<float>* inParam=nullptr; std::atomic<float>* outParam=nullptr;
  liberty::pitch::MidiTargets midiTargets;std::atomic<float>* pitchMidi=nullptr;liberty::pitch::VoicedBlend voicedBlend;liberty::pitch::GrainShift pitchShifter;liberty::pitch::AdaptiveFormantShift formantShifter;std::atomic<float>* pitchFormants=nullptr;bool formantActive=false;liberty::pitch::MusicalCorrection correction;SmoothedValue<float> pitchRatio;bool studioActive=false;int pitchElapsed=0;
@@ -281,6 +281,7 @@ public:
   const char* names[]={"Home","Presets","FX Rack","Vocal EQ","Space & Width","Settings","Vocal Pitch"};
   for(int i=0;i<7;++i){auto& tab=nav[(size_t)i];tab.setButtonText(names[i]);style(tab);tab.setLookAndFeel(&rotary);tab.onClick=[this,i]{setPage(i);};addAndMakeVisible(tab);}
   easy.setButtonText("Easy");pro.setButtonText("Pro");style(easy);style(pro);easy.setLookAndFeel(&rotary);pro.setLookAndFeel(&rotary);addAndMakeVisible(easy);addAndMakeVisible(pro);
+  language.setComponentID("ui-language");language.setName("Language / Langue");language.addItem(liberty::ui::utf8(u8"Fran\u00e7ais"),1);language.addItem("English",2);language.setColour(ComboBox::backgroundColourId,Colour(0xff191827));language.setColour(ComboBox::textColourId,Colour(0xfff2ecff));addAndMakeVisible(language);language.onChange=[this]{proc.frenchUi.store(language.getSelectedId()!=2);applyLanguage();};applyLanguage();
   easy.onClick=[this]{setMode(false);};pro.onClick=[this]{setMode(true);};
   addChildComponent(presets);addChildComponent(rack);addChildComponent(eq);addChildComponent(space);addChildComponent(settings);addChildComponent(pitch);
   settings.onSize=[this](int w){setSize(w,liberty::ui::heightFor(w));};
@@ -294,7 +295,7 @@ public:
   auto bounds=[&](liberty::ui::Bounds b){return Rectangle<float>{b.x*sx,b.y*sy,b.w*sx,b.h*sy}.toNearestInt();};
   input.setBounds(bounds(liberty::ui::inputKnob));output.setBounds(bounds(liberty::ui::outputKnob));
   for(size_t i=0;i<nav.size();++i)nav[i].setBounds(bounds(liberty::ui::tabs[i]));
-  easy.setBounds(bounds({1276,30,62,38}));pro.setBounds(bounds({1342,30,58,38}));
+  easy.setBounds(bounds({1110,30,78,38}));pro.setBounds(bounds({1194,30,58,38}));language.setBounds(bounds(liberty::ui::languageBox));
   for(Component* p:pages())p->setBounds(bounds(liberty::ui::body));
   for(int i=0;i<8;++i){auto r=liberty::ui::macro(i);macros[(size_t)i].setBounds(bounds({r.x+63,r.y+28,116,118}));}
   settings.selectWidth(getWidth());
@@ -304,9 +305,9 @@ public:
   g.fillAll(Colour(0xff13131f));g.setGradientFill(ColourGradient(Colour(0xff12131e),0.f,800.f,Colour(0xff211d31),1504.f,0.f,false));g.fillRect(0,0,1504,1011);
   panel(g,{0,0,1504,99},0xff1b192a,0);g.setGradientFill(ColourGradient(Colour(0xff14141f),0.f,50.f,Colour(0xff211d32),1504.f,50.f,false));g.fillRect(1,1,1502,97);
   text(g,"LIBERTY MUSIC SOFTWARE",{106,17,700,25},14,0xffb7b2c9,true);
-  text(g,"LIBERTY VOCAL STUDIO",{106,40,850,42},35,0xfff2ecff,true);
+  text(g,"LIBERTY VOCAL STUDIO",{106,40,700,42},35,0xfff2ecff,true);
   Path logo; for(int i=0;i<6;++i){float a=MathConstants<float>::pi/3.f*i-MathConstants<float>::halfPi;float x=58+28*std::cos(a),y=50+28*std::sin(a);if(i==0)logo.startNewSubPath(x,y);else logo.lineTo(x,y);}logo.closeSubPath();g.setColour(Colour(0xffb58af6));g.strokePath(logo,PathStrokeType(2.f));Path wave;wave.startNewSubPath(40,55);wave.lineTo(47,55);wave.lineTo(52,39);wave.lineTo(59,64);wave.lineTo(65,35);wave.lineTo(70,55);wave.lineTo(76,55);g.strokePath(wave,PathStrokeType(2.f));
-  text(g,"ONE PLUGIN / 200 VOCAL CHAINS",{950,25,318,40},14,0xffb7b2c9,true);
+  text(g,"ONE PLUGIN / 200 VOCAL CHAINS",{820,25,278,40},14,0xffb7b2c9,true);
   panel(g,{0,100,1504,66},0xff171724,0);
   text(g,"VOCAL MULTI-EFFECTS",{1235,111,240,45},15,0xff82e8c5,true);
   auto tab=liberty::ui::tabs[(size_t)currentPage];g.setColour(Colour(0xffb68aff));g.fillRect(tab.x+10,162,tab.w-20,3);
@@ -315,14 +316,14 @@ public:
   g.setColour(Colour(0xff645081));g.drawRoundedRectangle(Rectangle<float>{148,194,proMode?759.f:926.f,60},10.f,1.3f);
   panel(g,{161,205,42,38},0xff29243e,8);g.setColour(Colour(0xffb58af6));for(int i=0;i<5;++i){const float h=8.f+float((i*7)%17);g.drawLine(169.f+i*6.f,224.f-h*.5f,169.f+i*6.f,224.f+h*.5f,2.f);}
   text(g,proc.userPresets.activeName().isNotEmpty()?"USER CHAIN":proc.loadedPreset.load()>=0?"FACTORY CHAIN":"STARTING POINT",{217,199,650,20},13,0xffb58af6,true);
-  text(g,proc.loadedName(),{217,218,650,30},25,0xfff3efff,true);
+  rawText(g,proc.loadedPreset.load()<0&&proc.userPresets.activeName().isEmpty()?tr("Studio Starting Point"):proc.loadedName(),{217,218,650,30},25,0xfff3efff,true);
   text(g,"Factory browser",{42,206,96,44},13,0xffaaa7bd,false);
   if(proMode)text(g,"PRO VIEW",{925,206,148,44},15,0xffaaa7bd,false);
   text(g,"PROCESSING MODE",{1085,191,230,25},13,0xffb7b2c9,true);
   panel(g,{1085,216,91,31},0xff302644,6);text(g,proc.getLatencySamples()>0?"Studio":"Record",{1090,217,88,29},14,0xfff3efff,true);
   text(g,"Pitch page",{1182,217,132,29},14,0xffaaa7bd,false);
   text(g,"REPORTED LATENCY",{1322,191,142,24},12,0xffb7b2c9,true);
-  text(g,String(proc.getLatencySamples())+" samples",{1322,214,142,22},17,0xff82e8c5,true);text(g,String(1000.*proc.getLatencySamples()/std::max(1.,proc.analyzerRate.load()),2)+" ms (ref.)",{1322,235,142,19},12,0xffaaa7bd,false);
+  text(g,String(proc.getLatencySamples())+tr(" samples"),{1322,214,142,22},17,0xff82e8c5,true);text(g,String(1000.*proc.getLatencySamples()/std::max(1.,proc.analyzerRate.load()),2)+" ms (ref.)",{1322,235,142,19},12,0xffaaa7bd,false);
   if(currentPage==0){
   panel(g,{26,281,1048,662},0xff1a1b2a,15);
   text(g,"01   PERFORMANCE SURFACE",{48,299,970,22},14,0xffb8b3cb,true);
@@ -336,16 +337,17 @@ public:
 
    centered(g,names[i],{x,y+146,242,35},20,0xfff2effa);
    centered(g,description[i],{x,y+183,242,24},16,0xffb7b2c9);
-   centered(g,String(int(std::round(macros[(size_t)i].getValue()*100)))+"% / enable effect",{x,y+215,242,22},14,colors[i]);
+   centered(g,String(int(std::round(macros[(size_t)i].getValue()*100)))+tr("% / enable effect"),{x,y+215,242,22},14,colors[i]);
   }
   panel(g,{1090,281,380,662},0xff191a28,15);
   text(g,"02   SIGNAL MONITOR",{1112,299,340,22},14,0xffb8b3cb,true);
   text(g,"Input / Output",{1112,321,340,42},30,0xfff2effa,true);
   meter(g,"Input Peak",proc.inputPeak.load(),390);
   meter(g,"Output Peak",proc.outputPeak.load(),448);text(g,"Comp Reduction",{1112,507,205,26},15,0xffaaa7bd,true);float gr=proc.compReduction.load();text(g,String(gr,1)+" dB",{1340,507,108,26},15,0xfff1b67c,false);for(int i=0;i<20;++i){g.setColour(Colour(i<jlimit(0,20,int(gr/24.f*20))?0xfff1b67c:0xff303446));g.fillRect(1112.f+i*16.8f,537.f,14.f,10.f);}
-  text(g,proc.detectedHz.load()>0?"Pitch "+String(proc.detectedHz.load(),1)+" Hz":"Pitch analysis / no voiced signal",{1112,568,340,28},15,0xffb58af6,true);
-  text(g,"INPUT GAIN",{1150,685,140,35},15,0xff70d9f0,true);
-  text(g,"OUTPUT GAIN",{1300,685,140,35},15,0xfff69ac6,true);
+  panel(g,{1104,560,352,246},0xff202034,9);
+  text(g,proc.detectedHz.load()>0?tr("Pitch ")+String(proc.detectedHz.load(),1)+" Hz":tr("Pitch analysis / no voiced signal"),rect(liberty::ui::pitchStatus),15,0xffb58af6,true);
+  text(g,"INPUT GAIN",rect(liberty::ui::inputLabel),15,0xff70d9f0,true);
+  text(g,"OUTPUT GAIN",rect(liberty::ui::outputLabel),15,0xfff69ac6,true);
   }
   panel(g,{0,958,1504,53},0xff11131e,0);
   text(g,"LIBERTY MUSIC SOFTWARE",{26,959,350,49},14,0xffb8b3cb,true); centered(g,"One Plugin. 200 Vocal Chains. Find Your Sound.",{370,959,764,49},15,0xffb8b3cb); text(g,String("VOCAL STUDIO / ")+JucePlugin_VersionString,{1280,959,220,49},14,0xffb8b3cb,true);
@@ -355,7 +357,7 @@ private:
  VocalProcessor& proc;
  liberty::ui::RotaryLook rotary;
  std::array<TextButton,7> nav;
- TextButton easy,pro;
+ TextButton easy,pro;ComboBox language;bool french=true;
  liberty::ui::PresetBrowser presets;
  liberty::ui::RackPage rack;
  liberty::ui::EqPage eq;
@@ -368,12 +370,24 @@ private:
  static void style(TextButton& b){b.setColour(TextButton::buttonColourId,Colour(0xff191827));b.setColour(TextButton::buttonOnColourId,Colour(0xff302644));b.setColour(TextButton::textColourOffId,Colour(0xffb7b2c9));b.setColour(TextButton::textColourOnId,Colour(0xfff2ecff));}
  void setMode(bool enabled){proMode=enabled;easy.setToggleState(!enabled,dontSendNotification);pro.setToggleState(enabled,dontSendNotification);for(size_t i=0;i<nav.size();++i)nav[i].setVisible(enabled||i<2);setPage(currentPage);}
  void setPage(int selected){currentPage=liberty::ui::pageForMode(selected,proMode);for(size_t i=0;i<nav.size();++i)nav[i].setToggleState(int(i)==currentPage,dontSendNotification);auto p=pages();for(size_t i=0;i<p.size();++i)p[i]->setVisible(currentPage==int(i+1));input.setVisible(currentPage==0);output.setVisible(currentPage==0);for(auto& s:macros)s.setVisible(currentPage==0);repaint();}
+ String tr(const String& s)const{return liberty::ui::translated(s,french);}
+ static Rectangle<float> rect(liberty::ui::Bounds b){return {float(b.x),float(b.y),float(b.w),float(b.h)};}
+ void applyLanguage(){
+  french=proc.frenchUi.load();language.setSelectedId(french?1:2,dontSendNotification);
+  const char* labels[]={"Home","Presets","FX Rack","Vocal EQ","Space & Width","Settings","Vocal Pitch"};
+  for(size_t i=0;i<nav.size();++i)nav[i].setButtonText(tr(labels[i]));
+  easy.setButtonText(tr("Easy"));pro.setButtonText(tr("Pro"));
+  input.setName(tr("Input gain"));output.setName(tr("Output gain"));input.setTooltip(tr("Input gain (dB)"));output.setTooltip(tr("Output gain (dB)"));
+  const char* names[]={"BODY","CLARITY","PRESENCE","DYNAMICS","COLOR","AIR","WIDTH","SPACE"};
+  for(size_t i=0;i<macros.size();++i){macros[i].setName(tr(names[i]));macros[i].setTooltip(tr(names[i]));}
+  presets.setFrench(french);rack.setFrench(french);eq.setFrench(french);space.setFrench(french);settings.setFrench(french);pitch.setFrench(french);repaint();
+ }
  void resetGains(){for(const char* id:{"input","output"})if(auto* p=proc.state.getParameter(id)){p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(0.f));p->endChangeGesture();}}
  std::array<Slider,8> macros;
  std::array<std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment>,8> macroAttachments;
  Slider input,output;
  std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment> a,b;
- void timerCallback() override {presets.setLoaded(proc.loadedPreset.load());repaint(0,0,getWidth(),int(getHeight()*267.f/1011.f)+1);if(currentPage==0)repaint();if(currentPage==5)settings.refreshProcessing(proc.getLatencySamples(),proc.analyzerRate.load());if(currentPage==4)space.repaint();if(currentPage==6)pitch.refresh(proc.getLatencySamples());if(currentPage==3){eq.refresh(proc.analyzerRate.load());std::array<float,2048> frame{};if(proc.spectrum.read(frame)){fftData.fill(0.f);for(size_t i=0;i<frame.size();++i)fftData[i]=frame[i];window.multiplyWithWindowingTable(fftData.data(),2048);fft.performFrequencyOnlyForwardTransform(fftData.data());eq.updateSpectrum(fftData.data(),proc.analyzerRate.load());}}}
+ void timerCallback() override {if(french!=proc.frenchUi.load())applyLanguage();presets.setLoaded(proc.loadedPreset.load());repaint(0,0,getWidth(),int(getHeight()*267.f/1011.f)+1);if(currentPage==0)repaint();if(currentPage==5)settings.refreshProcessing(proc.getLatencySamples(),proc.analyzerRate.load());if(currentPage==4)space.repaint();if(currentPage==6)pitch.refresh(proc.getLatencySamples());if(currentPage==3){eq.refresh(proc.analyzerRate.load());std::array<float,2048> frame{};if(proc.spectrum.read(frame)){fftData.fill(0.f);for(size_t i=0;i<frame.size();++i)fftData[i]=frame[i];window.multiplyWithWindowingTable(fftData.data(),2048);fft.performFrequencyOnlyForwardTransform(fftData.data());eq.updateSpectrum(fftData.data(),proc.analyzerRate.load());}}}
  static void setup(Slider& s,Colour c) {
   s.setSliderStyle(Slider::RotaryHorizontalVerticalDrag); s.setTextBoxStyle(Slider::TextBoxBelow,false,80,20);
   s.setColour(Slider::rotarySliderFillColourId,c); s.setColour(Slider::textBoxTextColourId,c);
@@ -383,11 +397,12 @@ private:
  void panel(Graphics& g,Rectangle<float> r,unsigned c,float radius) {
   g.setColour(Colour(c)); g.fillRoundedRectangle(r,radius); g.setColour(Colour(0xff333347)); g.drawRoundedRectangle(r.reduced(.5f),radius,1);
  }
- static void text(Graphics& g,const String& s,Rectangle<float> r,float size,unsigned c,bool bold) {
+ void text(Graphics& g,const String& s,Rectangle<float> r,float size,unsigned c,bool bold){rawText(g,tr(s),r,size,c,bold);}
+ static void rawText(Graphics& g,const String& s,Rectangle<float> r,float size,unsigned c,bool bold) {
   g.setColour(Colour(c)); g.setFont(Font(FontOptions(size,bold?Font::bold:Font::plain))); g.drawFittedText(s,r.toNearestInt(),Justification::centredLeft,1);
  }
- static void centered(Graphics& g,const String& s,Rectangle<float> r,float size,unsigned c) {
-  g.setColour(Colour(c)); g.setFont(Font(FontOptions(size,Font::bold))); g.drawFittedText(s,r.toNearestInt(),Justification::centred,1);
+ void centered(Graphics& g,const String& s,Rectangle<float> r,float size,unsigned c) {
+  g.setColour(Colour(c)); g.setFont(Font(FontOptions(size,Font::bold))); g.drawFittedText(tr(s),r.toNearestInt(),Justification::centred,1);
  }
  void meter(Graphics& g,const String& name,float value,float y) {
   auto db=Decibels::gainToDecibels(value,-60.f); text(g,name,{1112,y,185,26},16,0xfff2effa,true);

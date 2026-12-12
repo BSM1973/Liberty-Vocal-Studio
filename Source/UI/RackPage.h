@@ -1,7 +1,7 @@
 #pragma once
 #include "VisualPrimitives.h"
 namespace liberty::ui {
-class RackPage final : public Component {
+class RackPage final : public LocalizedPage {
  int expanded=-1;ComboBox compChoice,satChoice;std::unique_ptr<AudioProcessorValueTreeState::ComboBoxAttachment> compLink,satLink;
  AudioProcessorValueTreeState& state;
  std::array<ToggleButton,5> toggles;
@@ -23,6 +23,7 @@ public:
   const char* cn[]={"Clean Digital","Optical","FET","VCA","Tube","Modern Vocal"};const char* sn[]={"Warm Tube","Tape","Console","Vintage Preamp","Modern Harmonics","Aggressive Drive"};for(int i=0;i<6;++i){compChoice.addItem(cn[i],i+1);satChoice.addItem(sn[i],i+1);}addAndMakeVisible(compChoice);addAndMakeVisible(satChoice);compLink=std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment>(state,"compressor_model",compChoice);satLink=std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment>(state,"saturation_model",satChoice);
   for(auto& c:controls){c.setSliderStyle(Slider::LinearHorizontal);c.setTextBoxStyle(Slider::TextBoxRight,false,54,18);addChildComponent(c);}
  }
+ void setFrench(bool value) override{LocalizedPage::setFrench(value);for(auto& t:toggles)t.setButtonText(tr("On"));if(auto* p=dynamic_cast<AudioParameterChoice*>(state.getParameter("compressor_model")))translateItems(compChoice,p->choices,french);if(auto* p=dynamic_cast<AudioParameterChoice*>(state.getParameter("saturation_model")))translateItems(satChoice,p->choices,french);}
  void mouseDown(const MouseEvent& e) override {
   const float y=e.position.y*662.f/getHeight();
   float pos=91;
@@ -42,7 +43,7 @@ public:
    label(g,(expanded==i?"-":"+") ,{1190,y,35,36},22,colors[(size_t)i],true);
    if(i<1||i>5)label(g,(i==0||i==10)?"Gain available":"Space & Width",{1240,y,165,36},15,0xffaaa7bd);
    y+=42;
-   if(expanded==i){if(i>=1&&i<=5){const auto& group=ids[(size_t)(i-1)];for(size_t j=0;j<group.size();++j)if(auto* p=state.getParameter(group[j]))label(g,p->getName(30),{42.f+float(j)*171.f,y,162,20},14,0xffb5b1c6);}else label(g,(i==0||i==10)?"Gain is adjustable on Home.":"Edit this processor on Space & Width.",{42,y,1360,50},16,0xffb5b1c6);y+=64;}
+   if(expanded==i){if(i>=1&&i<=5){const auto& group=ids[(size_t)(i-1)];for(size_t j=0;j<group.size();++j)if(auto* p=state.getParameter(group[j]))label(g,parameterLabel(p->getName(80),french),{42.f+float(j)*171.f,y,162,20},14,0xffb5b1c6);}else label(g,(i==0||i==10)?"Gain is adjustable on Home.":"Edit this processor on Space & Width.",{42,y,1360,50},16,0xffb5b1c6);y+=64;}
   }
  }
 };

@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <array>
+#include "Language.h"
 namespace liberty::ui {
 using namespace juce;
 inline void panel(Graphics& g,Rectangle<float> r,unsigned c=0xff1a1b29,float radius=12) {
@@ -9,6 +10,14 @@ inline void panel(Graphics& g,Rectangle<float> r,unsigned c=0xff1a1b29,float rad
 inline void label(Graphics& g,const String& s,Rectangle<float> r,float size=16,unsigned c=0xffeeeaf8,bool bold=false,Justification align=Justification::centredLeft) {
  g.setColour(Colour(c)); g.setFont(Font(FontOptions(size,bold?Font::bold:Font::plain))); g.drawFittedText(s,r.toNearestInt(),align,1);
 }
+class LocalizedPage : public Component {
+protected:
+ bool french=true;
+ String tr(const String& s)const{return translated(s,french);}
+ void label(Graphics& g,const String& s,Rectangle<float> r,float size=16,unsigned c=0xffeeeaf8,bool bold=false,Justification align=Justification::centredLeft){liberty::ui::label(g,tr(s),r,size,c,bold,align);}
+public:
+ virtual void setFrench(bool value){french=value;repaint();}
+};
 inline void knob(Graphics& g,float x,float y,float radius,unsigned c) {
  g.setColour(Colour(0xff292b3d)); g.drawEllipse(x-radius,y-radius,2*radius,2*radius,4);
  g.setGradientFill(ColourGradient(Colour(0xff222437),x,y-radius,Colour(0xff141624),x,y+radius,false)); g.fillEllipse(x-radius+7,y-radius+7,2*radius-14,2*radius-14);g.setColour(Colour(0xff35374b));g.drawEllipse(x-radius+7,y-radius+7,2*radius-14,2*radius-14,1);

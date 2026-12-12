@@ -1,3 +1,4 @@
+#include "LanguageTestHelper.h"
 #include "Presets/PresetApply.h"
 #include <memory>
 #include <cmath>
@@ -27,7 +28,7 @@ int main(){
  std::unique_ptr<AudioProcessor> p(createPluginFilter());
  if(!set(*p,"pitch_root",7)||!set(*p,"pitch_scale",2)||!set(*p,"pitch_studio",0))return 2;
  p->prepareToPlay(48000,64);
- std::unique_ptr<AudioProcessorEditor> e(p->createEditor());e->setVisible(true);
+ std::unique_ptr<AudioProcessorEditor> e(p->createEditor());e->setVisible(true);if(!selectEnglish(*e))return 90;
  if(!click(*e,"Presets"))return 3;
  auto* list=find<ListBox>(*e);
  if(!list||!list->getModel()||list->getModel()->getNumRows()!=200)return 4;

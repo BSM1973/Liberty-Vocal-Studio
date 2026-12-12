@@ -3,7 +3,7 @@
 #include "Layout.h"
 #include <functional>
 namespace liberty::ui {
-class SettingsPage final : public Component {
+class SettingsPage final : public LocalizedPage {
  std::array<TextButton,3> sizesButtons;
  int activeLatency=0; double activeRate=48000.;
  TextButton reset{"Reset input / output gain"};
@@ -15,6 +15,7 @@ public:
   for(size_t i=0;i<3;++i){auto& b=sizesButtons[i]; b.setButtonText(labels[i]);b.setColour(TextButton::buttonColourId,Colour(0xff242338));b.setColour(TextButton::buttonOnColourId,Colour(0xff554075)); b.onClick=[this,i]{if(onSize)onSize(sizes[i]);};addAndMakeVisible(b);}
   reset.onClick=[this]{if(onReset)onReset();};addAndMakeVisible(reset);
  }
+ void setFrench(bool value) override{LocalizedPage::setFrench(value);reset.setButtonText(tr("Reset input / output gain"));}
  void resized() override{
   const float x=getWidth()/1444.f,y=getHeight()/662.f;
   for(size_t i=0;i<3;++i)sizesButtons[i].setBounds(Rectangle<float>{(750.f+78.f*float(i))*x,226*y,74*x,43*y}.toNearestInt());
@@ -31,7 +32,7 @@ public:
   label(g,"Processing mode",{40,114,650,34},22,0xffeeeaf8,true);
   panel(g,{40,156,135,38},0xff2e2544,7);label(g,activeLatency>0?"Studio":"Record",{50,158,115,34},17,0xffeeeaf8,true);
   label(g,"Record: analysis. Studio: pitch correction and optional formants.",{40,211,650,32},16,0xffaaa7bd);
-  label(g,"Reported latency: "+String(activeLatency)+" samples / "+String(1000.*activeLatency/std::max(1.,activeRate),2)+" ms",{40,258,650,35},19,0xff80e8c2,true);
+  label(g,tr("Reported latency: ")+String(activeLatency)+tr(" samples")+" / "+String(1000.*activeLatency/std::max(1.,activeRate),2)+" ms",{40,258,650,35},19,0xff80e8c2,true);
   label(g,"Editor & metering",{750,114,650,34},22,0xffeeeaf8,true);
   label(g,"Input / output peak and compressor reduction metering.",{750,155,650,32},16,0xffaaa7bd);
   label(g,"Interface size (100% = 1200 x 807)",{750,194,650,30},17);

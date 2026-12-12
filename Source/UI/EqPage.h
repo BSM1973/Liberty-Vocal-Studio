@@ -3,7 +3,7 @@
 #include <cmath>
 #include "../DSP/EqResponse.h"
 namespace liberty::ui {
-class EqPage final : public Component {
+class EqPage final : public LocalizedPage {
  AudioProcessorValueTreeState& state;Slider bandControl;ToggleButton eqOn{"EQ On"};std::unique_ptr<AudioProcessorValueTreeState::ButtonAttachment> enableLink;std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment> bandLink;
  const std::array<const char*,8> ids{"eq_hp","eq_low","eq_lowmid","eq_mid","eq_highmid","eq_high","eq_air","eq_lp"};
  int band=2;std::array<float,1025> spectrum{};double rate=48000.;bool hasSpectrum=false;
@@ -14,6 +14,7 @@ class EqPage final : public Component {
  float raw(const char* id)const{auto* v=state.getRawParameterValue(id);return v?v->load(std::memory_order_relaxed):0.f;}
 public:
  explicit EqPage(AudioProcessorValueTreeState& s):state(s){addAndMakeVisible(bandControl);addAndMakeVisible(eqOn);bandControl.setSliderStyle(Slider::LinearHorizontal);bandControl.setTextBoxStyle(Slider::TextBoxRight,false,72,22);enableLink=std::make_unique<AudioProcessorValueTreeState::ButtonAttachment>(state,"eq_enabled",eqOn);bindBand();}
+ void setFrench(bool value) override{LocalizedPage::setFrench(value);eqOn.setButtonText(tr("EQ On"));}
  void resized() override{float x=getWidth()/1444.f,y=getHeight()/662.f;bandControl.setBounds(Rectangle<float>{750*x,566*y,650*x,36*y}.toNearestInt());eqOn.setBounds(Rectangle<float>{1260*x,33*y,145*x,36*y}.toNearestInt());}
  void refresh(double sr){rate=sr;repaint();}
  void updateSpectrum(const float* magnitudes,double sr){rate=sr;for(size_t i=0;i<spectrum.size();++i)spectrum[i]=magnitudes[i]/512.f;hasSpectrum=true;repaint();}
@@ -37,7 +38,7 @@ public:
   bool enabled=raw("eq_enabled")>.5f;const liberty::dsp::EqTargetResponse responseModel(target,rate,enabled);auto dbY=[&](float d){return top+(bottom-top)*jlimit(0.f,1.f,(24.f-d)/54.f);};Path response;for(int i=0;i<=200;++i){float hz=20.f*std::pow(1000.f,float(i)/200.f),y=dbY(responseModel.at(hz));if(i==0)response.startNewSubPath(px(hz),y);else response.lineTo(px(hz),y);}g.setColour(Colour(0xffb58af6));g.strokePath(response,PathStrokeType(2.f));
   for(int i=0;i<8;++i){float x=px(i==0?target[0]:i==7?target[7]:freq[(size_t)i]);g.setColour(Colour(colors[(size_t)i]).withAlpha(i==band?1.f:.55f));float y=dbY(responseModel.at(i==0?target[0]:i==7?target[7]:freq[(size_t)i]));g.drawEllipse(x-12,y-12,24,24,2);label(g,String(i+1),{x-12,y-12,24,24},13,colors[(size_t)i],true,Justification::centred);}
   for(int i=0;i<8;++i){float x=7+180.f*i;panel(g,{x,495,172,55},i==band?0xff322b30:0xff191b29,7);label(g,names[(size_t)i],{x+8,498,156,25},15,colors[(size_t)i],true);label(g,(i==0||i==7?String(target[(size_t)i],0)+" Hz":String(raw(ids[(size_t)i]),1)+" dB"),{x+8,522,156,23},14,0xffaaa7bd);}
-  label(g,"Selected band: "+String(names[(size_t)band])+" / Edit base parameter",{22,565,700,34},17,0xffeeeaf8,true);
+  label(g,tr("Selected band: ")+tr(names[(size_t)band])+tr(" / Edit base parameter"),{22,565,700,34},17,0xffeeeaf8,true);
   label(g,"Violet: target EQ response including macros. Cyan: output spectrum (-90 to 0 dBFS).",{22,605,1370,32},16,0xffaaa7bd);
  }
 };
