@@ -284,12 +284,12 @@ public:
   language.setComponentID("ui-language");language.setName("Language / Langue");language.addItem(liberty::ui::utf8(u8"Fran\u00e7ais"),1);language.addItem("English",2);language.setColour(ComboBox::backgroundColourId,Colour(0xff191827));language.setColour(ComboBox::textColourId,Colour(0xfff2ecff));addAndMakeVisible(language);language.onChange=[this]{proc.frenchUi.store(language.getSelectedId()!=2);applyLanguage();};applyLanguage();
   easy.onClick=[this]{setMode(false);};pro.onClick=[this]{setMode(true);};
   addChildComponent(presets);addChildComponent(rack);addChildComponent(eq);addChildComponent(space);addChildComponent(settings);addChildComponent(pitch);
-  liberty::ui::attachProMenus(*this,&rotary);
+  setLookAndFeel(&rotary);liberty::ui::attachProMenus(*this,&rotary);
   settings.onSize=[this](int w){setSize(w,liberty::ui::heightFor(w));};
   settings.onReset=[this]{resetGains();};
   setResizable(true,true);setResizeLimits(900,liberty::ui::heightFor(900),1800,liberty::ui::heightFor(1800));if(auto* c=getConstrainer())c->setFixedAspectRatio(1504.0/1011.0);setSize(1200,liberty::ui::heightFor(1200));setMode(false);startTimerHz(30);
  }
- ~VocalEditor() override {stopTimer();liberty::ui::attachProMenus(*this,nullptr);input.setLookAndFeel(nullptr);output.setLookAndFeel(nullptr);for(auto& t:nav)t.setLookAndFeel(nullptr);easy.setLookAndFeel(nullptr);pro.setLookAndFeel(nullptr);for(auto& s:macros)s.setLookAndFeel(nullptr);}
+ ~VocalEditor() override {stopTimer();liberty::ui::attachProMenus(*this,nullptr);setLookAndFeel(nullptr);input.setLookAndFeel(nullptr);output.setLookAndFeel(nullptr);for(auto& t:nav)t.setLookAndFeel(nullptr);easy.setLookAndFeel(nullptr);pro.setLookAndFeel(nullptr);for(auto& s:macros)s.setLookAndFeel(nullptr);}
  void resized() override {
   auto s=getLocalBounds().toFloat();
   const float sx=s.getWidth()/1504.f, sy=s.getHeight()/1011.f;

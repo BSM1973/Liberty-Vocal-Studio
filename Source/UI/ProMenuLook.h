@@ -23,6 +23,18 @@ public:
   setColour(PopupMenu::highlightedBackgroundColourId,Colour(0xff38304b));
   setColour(PopupMenu::highlightedTextColourId,ink());
   setColour(PopupMenu::headerTextColourId,muted());
+  setColour(TextButton::textColourOffId,ink());
+  setColour(TextButton::textColourOnId,ink());
+  setColour(ToggleButton::textColourId,ink());
+  setColour(Slider::rotarySliderFillColourId,accent());
+  setColour(Slider::trackColourId,accent());
+  setColour(Slider::backgroundColourId,Colour(0xff303245));
+  setColour(Slider::thumbColourId,accent());
+  setColour(Slider::textBoxTextColourId,ink());
+  setColour(Slider::textBoxBackgroundColourId,Colour(0xff191b29));
+  setColour(Slider::textBoxOutlineColourId,Colour(0xff414056));
+  setColour(Slider::textBoxHighlightColourId,Colour(0xff584675));
+
  }
  Font getComboBoxFont(ComboBox& b) override{
   return Font(FontOptions(jlimit(11.f,17.f,float(b.getHeight())*.43f),Font::plain));
@@ -93,23 +105,55 @@ public:
  }
  void drawButtonBackground(Graphics& g,Button& b,const Colour&,bool hovered,bool down) override{
   auto r=b.getLocalBounds().toFloat().reduced(1.f);
-  const bool selected=b.getToggleState();const bool nav=b.getComponentID().startsWith("nav-");
+  if(r.isEmpty())return;
+  const bool selected=b.getToggleState(), nav=b.getComponentID().startsWith("nav-");
+  const float alpha=b.isEnabled()?1.f:.46f;
+  const float radius=jlimit(4.f,9.f,r.getHeight()*.20f);
   const auto top=Colour(selected?0xff3d3154:hovered?0xff2c2b40:0xff242536);
   const auto bottom=Colour(selected?0xff2b243e:0xff191a28);
-  const float radius=nav?8.f:6.f;
-  if(!nav||selected||hovered){
-   g.setGradientFill(ColourGradient(top,0.f,r.getY(),bottom,0.f,r.getBottom(),false));g.fillRoundedRectangle(r,radius);
-   g.setColour(selected?Colour(0xff78609c):Colour(0xff3e3d52));g.drawRoundedRectangle(r,radius,1.f);
+  g.setGradientFill(ColourGradient(top.withMultipliedAlpha(alpha),0.f,r.getY(),bottom.withMultipliedAlpha(alpha),0.f,r.getBottom(),false));g.fillRoundedRectangle(r,radius);
+  g.setColour((b.hasKeyboardFocus(true)?accent():Colour(selected?0xff78609c:0xff3e3d52)).withMultipliedAlpha(alpha));
+  g.drawRoundedRectangle(r,radius,selected?1.3f:1.f);
+  if(selected&&r.getWidth()>24.f){
+   g.setColour(accent().withMultipliedAlpha(alpha));
+   if(nav)g.fillRoundedRectangle(r.getX()+8.f,r.getBottom()-3.f,r.getWidth()-16.f,2.f,1.f);
+   else g.fillRoundedRectangle(r.getX()+5.f,r.getY()+5.f,2.f,jmax(1.f,r.getHeight()-10.f),1.f);
   }
-  if(nav&&selected){g.setColour(accent());g.fillRoundedRectangle(r.getX()+8.f,r.getBottom()-3.f,jmax(1.f,r.getWidth()-16.f),2.f,1.f);}
-  if(down){g.setColour(Colours::white.withAlpha(.06f));g.fillRoundedRectangle(r,radius);}
+  if(down){g.setColour(Colours::white.withAlpha(.06f*alpha));g.fillRoundedRectangle(r,radius);}
  }
- Font getTextButtonFont(TextButton&,int h) override{return Font(FontOptions(jlimit(11.f,17.f,float(h)*.36f),Font::bold));}
+ Font getTextButtonFont(TextButton&,int h) override{return Font(FontOptions(jlimit(10.f,17.f,float(h)*.38f),Font::bold));}
+ void drawButtonText(Graphics& g,TextButton& b,bool,bool down) override{
+  auto r=b.getLocalBounds().reduced(jlimit(4,9,b.getHeight()/5),2);
+  if(r.isEmpty())return;
+  if(down)r.translate(0,1);
+  g.setFont(getTextButtonFont(b,b.getHeight()));
+  g.setColour(ink().withAlpha(b.isEnabled()?(b.getToggleState()?1.f:.90f):.45f));
+  g.drawFittedText(b.getButtonText(),r,Justification::centred,1,.75f);
+ }
+ void drawToggleButton(Graphics& g,ToggleButton& b,bool hovered,bool down) override{
+  drawButtonBackground(g,b,Colours::transparentBlack,hovered,down);
+  auto r=b.getLocalBounds().toFloat().reduced(5.f,3.f);
+  if(r.isEmpty())return;
+  const float alpha=b.isEnabled()?1.f:.45f;
+  const bool on=b.getToggleState();
+  const float h=jlimit(9.f,17.f,r.getHeight()*.60f),w=h*1.72f;
+  auto t=r.removeFromLeft(w+3.f);
+  auto pill=Rectangle<float>(w,h).withCentre({t.getX()+w*.5f,t.getCentreY()});
+  g.setColour(Colour(on?0xff67518d:0xff333547).withMultipliedAlpha(alpha));g.fillRoundedRectangle(pill,h*.5f);
+  g.setColour((on?accent():muted()).withMultipliedAlpha(alpha));g.drawRoundedRectangle(pill,h*.5f,1.f);
+  const float d=h-5.f;
+  const float cx=on?pill.getRight()-h*.5f:pill.getX()+h*.5f;
+  g.fillEllipse(Rectangle<float>(d,d).withCentre({cx,pill.getCentreY()}));
+  g.setColour(ink().withMultipliedAlpha(alpha));g.setFont(Font(FontOptions(jlimit(9.f,15.f,r.getHeight()*.53f),Font::bold)));
+  if(!r.isEmpty())g.drawFittedText(b.getButtonText(),r.toNearestInt(),Justification::centredLeft,1,.75f);
+ }
+
 };
 // Walk descendants because the browser contains a nested user-bank panel.
 inline void attachProMenus(Component& c,ProMenuLook* look){
  if(auto* box=dynamic_cast<ComboBox*>(&c)){if(look==nullptr)box->hidePopup();box->setLookAndFeel(look);}
- else if(auto* button=dynamic_cast<TextButton*>(&c))button->setLookAndFeel(look);
+ else if(auto* button=dynamic_cast<Button*>(&c))button->setLookAndFeel(look);
+ else if(auto* slider=dynamic_cast<Slider*>(&c))slider->setLookAndFeel(look);
  for(int i=0;i<c.getNumChildComponents();++i)if(auto* child=c.getChildComponent(i))attachProMenus(*child,look);
 }
 }

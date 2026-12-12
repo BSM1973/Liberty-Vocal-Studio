@@ -1,6 +1,6 @@
 #include "LanguageTestHelper.h"
 #include "../Source/UI/Language.h"
-#include "../Source/UI/ProMenuLook.h"
+#include "../Source/UI/RotaryLook.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <memory>
 #include <array>
@@ -25,12 +25,25 @@ static bool capture(Component& editor,const File& folder,const String& name){
  if(!stream.openedOk())return false;
  PNGImageFormat png;return png.writeImageToStream(img,stream);
 }
-static bool styledMenus(Component& root,int& count){
+struct ControlCounts{int menus=0,rotaries=0,linear=0,toggles=0,buttons=0;};
+static bool styledControls(Component& root,ControlCounts& n){
  if(auto* b=dynamic_cast<ComboBox*>(&root)){
-  if(dynamic_cast<liberty::ui::ProMenuLook*>(&b->getLookAndFeel())==nullptr)return false;
-  ++count;
+  if(dynamic_cast<liberty::ui::RotaryLook*>(&b->getLookAndFeel())==nullptr)return false;
+  ++n.menus;
  }
- for(int i=0;i<root.getNumChildComponents();++i)if(!styledMenus(*root.getChildComponent(i),count))return false;
+ if(auto* s=dynamic_cast<Slider*>(&root)){
+  if(dynamic_cast<liberty::ui::RotaryLook*>(&s->getLookAndFeel())==nullptr)return false;
+  if(s->isRotary())++n.rotaries;else if(s->isHorizontal()||s->isVertical())++n.linear;
+ }
+ if(auto* b=dynamic_cast<ToggleButton*>(&root)){
+  if(dynamic_cast<liberty::ui::RotaryLook*>(&b->getLookAndFeel())==nullptr)return false;
+  ++n.toggles;
+ }
+ if(auto* b=dynamic_cast<TextButton*>(&root)){
+  if(dynamic_cast<liberty::ui::RotaryLook*>(&b->getLookAndFeel())==nullptr)return false;
+  ++n.buttons;
+ }
+ for(int i=0;i<root.getNumChildComponents();++i)if(!styledControls(*root.getChildComponent(i),n))return false;
  return true;
 }
 static bool menuSample(ComboBox& box,const File& folder,const String& name){
@@ -54,7 +67,8 @@ int main(int argc,char** argv){
  std::unique_ptr<AudioProcessorEditor> editor(p->createEditor());if(!editor)return 4;
  editor->setVisible(true);
  auto* language=languageSelector(*editor);if(!language||language->getSelectedId()!=1||language->getText()!=liberty::ui::utf8(u8"Fran\u00e7ais"))return 10;
- int comboCount=0;if(!styledMenus(*editor,comboCount)||comboCount<12)return 13;
+ ControlCounts controls;if(!styledControls(*editor,controls)||controls.menus<12||controls.rotaries<29||controls.linear<9||controls.toggles<12||controls.buttons<20)return 13;
+ std::cout<<"Shared control look: "<<controls.menus<<" menus, "<<controls.rotaries<<" rotary, "<<controls.linear<<" linear, "<<controls.toggles<<" toggles, "<<controls.buttons<<" buttons\n";
  for(int lang:{1,2}){
  language->setSelectedId(lang,sendNotificationSync);
  auto tr=[&](const char* s){return liberty::ui::translated(s,lang==1);};
@@ -68,11 +82,13 @@ int main(int argc,char** argv){
   if(!click(*editor,tr("Pro")))return 7;
   const std::array<const char*,7> pages{"Home","Presets","FX Rack","Vocal EQ","Space & Width","Settings","Vocal Pitch"};
   for(size_t i=0;i<pages.size();++i)if(!click(*editor,tr(pages[i]))||!capture(*editor,folder,prefix+"pro-"+String(int(i))+"-"+String(width)))return 8;
+  if(!click(*editor,tr("Space & Width")))return 15;
+  for(const char* effect:{"Doubler","Chorus","Delay","Reverb"})if(!click(*editor,tr(effect))||!capture(*editor,folder,prefix+"space-"+String(effect)+"-"+String(width)))return 16;
  }
  }
  MemoryBlock saved;p->getStateInformation(saved);std::unique_ptr<AudioProcessor> restored(createPluginFilter());restored->setStateInformation(saved.getData(),int(saved.getSize()));std::unique_ptr<AudioProcessorEditor> restoredEditor(restored->createEditor());if(!restoredEditor||!languageSelector(*restoredEditor)||languageSelector(*restoredEditor)->getSelectedId()!=2)return 11;
  if(liberty::ui::translated("CLARITY",true)!=String::fromUTF8("CLART\xc3\x89")||liberty::ui::translated("Settings",true)!=String::fromUTF8("R\xc3\xa9glages"))return 12;
  restoredEditor.reset();
- std::cout<<"Native editor captures: 72 + 8 popup renderer samples (two languages, four widths)\n";
+ std::cout<<"Native editor captures: 104 + 8 popup renderer samples (two languages, four widths)\n";
  editor.reset();p->releaseResources();return 0;
 }
