@@ -94,7 +94,7 @@ public:
  void drawButtonBackground(Graphics& g,Button& b,const Colour&,bool hovered,bool down) override{
   auto r=b.getLocalBounds().toFloat().reduced(1.f);
   const bool selected=b.getToggleState();const bool nav=b.getComponentID().startsWith("nav-");
-  const auto top=Colour(selected?0xff3d3154:hover?0xff2c2b40:0xff242536);
+  const auto top=Colour(selected?0xff3d3154:hovered?0xff2c2b40:0xff242536);
   const auto bottom=Colour(selected?0xff2b243e:0xff191a28);
   const float radius=nav?8.f:6.f;
   if(!nav||selected||hovered){
