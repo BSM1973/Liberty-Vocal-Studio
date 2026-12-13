@@ -1,14 +1,14 @@
 [Setup]
 AppId=com.libertymusicsoftware.vocalstudio
 AppName=Liberty Vocal Studio
-AppVersion=0.9.3
+AppVersion=1.0.0
 AppPublisher=Liberty Music Software
 DefaultDirName={commoncf64}\VST3
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 UninstallFilesDir={commonappdata}\Liberty Music Software\Vocal Studio\Uninstall
 OutputDir=..\..\dist
-OutputBaseFilename=Liberty-Vocal-Studio-0.9.3-Windows-x64
+OutputBaseFilename=Liberty-Vocal-Studio-1.0.0-Windows-x64
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
