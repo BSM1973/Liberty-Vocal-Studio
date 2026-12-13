@@ -339,3 +339,7 @@ target_include_directories(FactoryPresetDiversityTest PRIVATE Source)
 target_compile_definitions(FactoryPresetDiversityTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(FactoryPresetDiversityTest PRIVATE LibertyVocalStudio juce::juce_audio_utils)
 add_test(NAME FactoryPresetDiversityTest COMMAND FactoryPresetDiversityTest)
+
+add_executable(VocalLevelMatchTest Tests/VocalLevelMatchTest.cpp)
+target_include_directories(VocalLevelMatchTest PRIVATE Source)
+add_test(NAME VocalLevelMatchTest COMMAND VocalLevelMatchTest)

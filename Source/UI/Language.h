@@ -59,6 +59,8 @@ inline juce::String translated(const juce::String& s,bool french){
   {"Input gain (dB)",u8"Gain d'entr\u00e9e (dB)"},
   {"Output gain (dB)",u8"Gain de sortie (dB)"},
   {"One Plugin. 200 Vocal Chains. Find Your Sound.",u8"Un plugin. 200 cha\u00eenes vocales. Trouvez votre son."},
+  {"Vocal Level Match",u8"Compensation de niveau"},
+  {"Level matching / sample peak protection",u8"Compensation de niveau / protection des cr\u00eates"},
   {"Reset input / output gain",u8"R\u00e9initialiser les gains"},
   {"WORKSTATION PREFERENCES",u8"PR\u00c9F\u00c9RENCES DU PLUGIN"},
   {"Processing mode",u8"Mode de traitement"},

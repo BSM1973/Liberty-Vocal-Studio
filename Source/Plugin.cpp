@@ -13,6 +13,7 @@
 #include "DSP/Space_reverb.h"
 #include "DSP/Spectrum.h"
 #include "DSP/Character.h"
+#include "DSP/VocalLevelMatch.h"
 #include <juce_dsp/juce_dsp.h>
 #include "DSP/MacroMap.h"
 #include "DSP/gate.h"
@@ -46,7 +47,7 @@ public:
  std::atomic<float> inputPeak{0}, outputPeak{0},compReduction{0},delayReduction{0},reverbReduction{0};
  liberty::dsp::Spectrum spectrum;std::atomic<double> analyzerRate{48000.};
  VocalProcessor(): AudioProcessor(BusesProperties().withInput("Input",AudioChannelSet::stereo(),true).withOutput("Output",AudioChannelSet::stereo(),true)) {
-  inParam=state.getRawParameterValue("input"); outParam=state.getRawParameterValue("output");
+  inParam=state.getRawParameterValue("input"); outParam=state.getRawParameterValue("output");levelMatchParam=state.getRawParameterValue("level_match");
   enabled[0]=state.getRawParameterValue("gate_enabled");values0[0]=state.getRawParameterValue("gate_threshold");values0[1]=state.getRawParameterValue("gate_range");values0[2]=state.getRawParameterValue("gate_ratio");values0[3]=state.getRawParameterValue("gate_attack");values0[4]=state.getRawParameterValue("gate_release");
   enabled[1]=state.getRawParameterValue("eq_enabled");values1[0]=state.getRawParameterValue("eq_hp");values1[1]=state.getRawParameterValue("eq_low");values1[2]=state.getRawParameterValue("eq_lowmid");values1[3]=state.getRawParameterValue("eq_mid");values1[4]=state.getRawParameterValue("eq_highmid");values1[5]=state.getRawParameterValue("eq_high");values1[6]=state.getRawParameterValue("eq_air");values1[7]=state.getRawParameterValue("eq_lp");
   enabled[2]=state.getRawParameterValue("deesser_enabled");values2[0]=state.getRawParameterValue("deesser_frequency");values2[1]=state.getRawParameterValue("deesser_threshold");values2[2]=state.getRawParameterValue("deesser_reduction");values2[3]=state.getRawParameterValue("deesser_release");
@@ -167,6 +168,7 @@ public:
   p.add(std::make_unique<AudioParameterFloat>(ParameterID{"pitch_humanize",1},"Pitch Humanize %",NormalisableRange<float>{0.0f,100.0f,1.0f},50.0f));
   p.add(std::make_unique<AudioParameterBool>(ParameterID{"pitch_midi_target",1},"Pitch MIDI Target",false));
   p.add(std::make_unique<AudioParameterBool>(ParameterID{"pitch_formants_qa",1},"Adaptive Formants QA (restart)",false,AudioParameterBoolAttributes{}.withAutomatable(false)));
+  p.add(std::make_unique<AudioParameterBool>(ParameterID{"level_match",1},"Vocal Level Match",false));
   return p;
  }
  const String getName() const override { return "LIBERTY VOCAL STUDIO"; }
@@ -192,6 +194,7 @@ public:
   kernel2.prepare(sr);wet[2].reset(sr,.02);wet[2].setCurrentAndTargetValue(enabled[2]->load());
   kernel3.prepare(sr);wet[3].reset(sr,.02);wet[3].setCurrentAndTargetValue(enabled[3]->load());
   kernel4.prepare(sr);wet[4].reset(sr,.02);wet[4].setCurrentAndTargetValue(enabled[4]->load());
+  levelMatcher.prepare(sr);levelMatchWet.reset(sr,.025);levelMatchWet.setCurrentAndTargetValue(levelMatchParam->load());
   inGain.reset(sr,.015); outGain.reset(sr,.015);
   inGain.setCurrentAndTargetValue(liberty::dbToGain(inParam->load()));
   outGain.setCurrentAndTargetValue(liberty::dbToGain(outParam->load()));
@@ -203,7 +206,7 @@ public:
   ScopedNoDenormals noDenormals;
   for(int c=getTotalNumInputChannels();c<b.getNumChannels();++c) b.clear(c,0,b.getNumSamples());
   inGain.setTargetValue(liberty::dbToGain(inParam->load()));
-  outGain.setTargetValue(liberty::dbToGain(outParam->load()));
+  outGain.setTargetValue(liberty::dbToGain(outParam->load()));levelMatchWet.setTargetValue(levelMatchParam->load());
   std::array<float,5> p0{};for(size_t j=0;j<p0.size();++j)p0[j]=values0[j]->load(std::memory_order_relaxed);wet[0].setTargetValue(enabled[0]->load(std::memory_order_relaxed));
   std::array<float,8> p1{};for(size_t j=0;j<p1.size();++j)p1[j]=values1[j]->load(std::memory_order_relaxed);wet[1].setTargetValue(enabled[1]->load(std::memory_order_relaxed));
   std::array<float,4> p2{};for(size_t j=0;j<p2.size();++j)p2[j]=values2[j]->load(std::memory_order_relaxed);wet[2].setTargetValue(enabled[2]->load(std::memory_order_relaxed));
@@ -230,6 +233,7 @@ public:
    const float a=inGain.getNextValue(), z=outGain.getNextValue();
    while(event!=end&&(*event).samplePosition<=i){auto msg=(*event).getMessage();if(msg.isNoteOn())midiTargets.on(msg.getChannel(),msg.getNoteNumber());else if(msg.isNoteOff())midiTargets.off(msg.getChannel(),msg.getNoteNumber());else if(msg.isAllNotesOff()||msg.isAllSoundOff())midiTargets.clear(msg.getChannel());++event;}
    const int n=std::min(2,b.getNumChannels());float frame[2]{};for(int c=0;c<n;++c){frame[c]=b.getSample(getTotalNumInputChannels()==1?0:c,i)*a;ip=std::max(ip,std::abs(frame[c]));}
+   const float reference[2]{frame[0],frame[1]};
    auto stage=[&](auto& kernel,auto& smooth){float f[2]{frame[0],frame[1]};kernel.process(f,n);const float w=smooth.getNextValue();for(int c=0;c<n;++c)frame[c]+=w*(f[c]-frame[c]);};
    stage(kernel0,wet[0]);stage(kernel1,wet[1]);stage(kernel2,wet[2]);stage(kernel3,wet[3]);gr=std::max(gr,kernel3.reduction()*wet[3].getCurrentValue());stage(kernel4,wet[4]);
    if(pitchOn&&n>0){++pitchElapsed;if(rollingPitch.push(frame[0])){auto e=rollingPitch.result();detectedHz.store(e.hz,std::memory_order_relaxed);pitchConfidence.store(e.confidence,std::memory_order_relaxed);vocalRange.store(int(registerTracker.update(e.hz,e.confidence)));if(studioActive){if(e.confidence>=.82f){pitchShifter.setFundamental(e.hz);if(formantActive)formantShifter.setFundamental(e.hz);}float cents=correction.update(e.hz,e.confidence,int(pitchRoot->load()),liberty::pitch::Scale(int(pitchScale->load())),pitchTuning->load(),pitchAmount->load()*.01f,pitchSpeed->load(),pitchHuman->load()*.01f,int(pitchMode->load()),pitchElapsed,midiOn?midiTargets.note():-1);pitchCents.store(cents);targetNote.store(correction.note());pitchRatio.setTargetValue(std::exp2(cents/1200.f));}pitchElapsed=0;}}
@@ -237,7 +241,11 @@ public:
    const float dry[2]{frame[0],frame[1]};const float detector=std::max(std::abs(dry[0]),std::abs(dry[1]));
    auto addReturn=[&](auto& kernel,size_t index){float f[2]{dry[0],dry[1]};if constexpr(requires{kernel.process(f,n,detector);})kernel.process(f,n,detector);else kernel.process(f,n);float w=spaceWet[index].getNextValue();for(int c=0;c<n;++c)frame[c]+=w*(f[c]-dry[c]);};
    addReturn(doublerKernel,0);addReturn(chorusKernel,1);addReturn(delayKernel,2);addReturn(reverbKernel,3);
-   for(int c=0;c<n;++c){const float y=frame[c]*z;b.setSample(c,i,y);op=std::max(op,std::abs(y));}
+   const float levelWet=levelMatchWet.getNextValue();
+   // Track continuously for a smooth enable/disable, manual output gain remains independent.
+   const float match=levelMatcher.match(reference,frame,n);const float scale=z*(1.f+levelWet*(match-1.f));
+   float output[2]{frame[0]*scale,frame[1]*scale};const float guard=levelMatcher.protect(output,n);const float protection=1.f+levelWet*(guard-1.f);
+   for(int c=0;c<n;++c){const float y=output[c]*protection;b.setSample(c,i,y);op=std::max(op,std::abs(y));}
    if(n>0)spectrum.push(b.getSample(0,i));
   }
   inputPeak.store(ip,std::memory_order_relaxed); outputPeak.store(op,std::memory_order_relaxed);compReduction.store(gr,std::memory_order_relaxed);delayReduction.store(delayKernel.duckReductionDb()*spaceWet[2].getCurrentValue());reverbReduction.store(reverbKernel.duckReductionDb()*spaceWet[3].getCurrentValue());
@@ -245,13 +253,14 @@ public:
  bool hasEditor() const override { return true; }
  AudioProcessorEditor* createEditor() override;
  void getStateInformation(MemoryBlock& b) override { auto snapshot=state.copyState();snapshot.setProperty("uiLanguage",frenchUi.load()?"fr":"en",nullptr);int i=loadedPreset.load();snapshot.setProperty("factoryPresetId",i>=0&&i<int(factoryBank.size())?String(factoryBank[size_t(i)].id):String(),nullptr);auto h=presetHistory.snapshot();StringArray stars,recent;for(auto& id:h.favorites)stars.add(String(id));for(auto& id:h.recent)recent.add(String(id));snapshot.setProperty("factoryFavorites",stars.joinIntoString(","),nullptr);snapshot.setProperty("factoryRecent",recent.joinIntoString(","),nullptr);auto old=snapshot.getChildWithName("LibertyUserPresets");if(old.isValid())snapshot.removeChild(old,nullptr);snapshot.addChild(userPresets.snapshot(),-1,nullptr);if(auto xml=snapshot.createXml())copyXmlToBinary(*xml,b); }
- void setStateInformation(const void* d,int n) override {if(auto xml=getXmlFromBinary(d,n))if(xml->hasTagName(state.state.getType())){auto restored=ValueTree::fromXml(*xml);auto userRoot=restored.getChildWithName("LibertyUserPresets");if(!userPresets.restore(userRoot,*this))return;if(userRoot.isValid())restored.removeChild(userRoot,nullptr);auto id=restored.getProperty("factoryPresetId").toString();int i=-1;for(size_t k=0;k<factoryBank.size();++k)if(id==String(factoryBank[k].id)){i=int(k);break;}liberty::presets::LibraryHistory::Snapshot h;for(auto& id:StringArray::fromTokens(restored.getProperty("factoryFavorites").toString(),",",""))h.favorites.push_back(id.toStdString());for(auto& id:StringArray::fromTokens(restored.getProperty("factoryRecent").toString(),",",""))h.recent.push_back(id.toStdString());presetHistory.restore(std::move(h),factoryBank);frenchUi.store(restored.getProperty("uiLanguage","fr").toString()!="en");state.replaceState(restored);loadedPreset.store(i);}}
+ void setStateInformation(const void* d,int n) override {if(auto xml=getXmlFromBinary(d,n))if(xml->hasTagName(state.state.getType())){auto restored=ValueTree::fromXml(*xml);auto userRoot=restored.getChildWithName("LibertyUserPresets");if(!userPresets.restore(userRoot,*this))return;if(userRoot.isValid())restored.removeChild(userRoot,nullptr);if(!restored.getChildWithProperty("id","level_match").isValid()){auto legacy=state.copyState().getChildWithProperty("id","level_match").createCopy();if(legacy.isValid()){legacy.setProperty("value",0.f,nullptr);restored.addChild(legacy,-1,nullptr);}}auto id=restored.getProperty("factoryPresetId").toString();int i=-1;for(size_t k=0;k<factoryBank.size();++k)if(id==String(factoryBank[k].id)){i=int(k);break;}liberty::presets::LibraryHistory::Snapshot h;for(auto& id:StringArray::fromTokens(restored.getProperty("factoryFavorites").toString(),",",""))h.favorites.push_back(id.toStdString());for(auto& id:StringArray::fromTokens(restored.getProperty("factoryRecent").toString(),",",""))h.recent.push_back(id.toStdString());presetHistory.restore(std::move(h),factoryBank);frenchUi.store(restored.getProperty("uiLanguage","fr").toString()!="en");state.replaceState(restored);loadedPreset.store(i);}}
 private:
  std::atomic<float>* inParam=nullptr; std::atomic<float>* outParam=nullptr;
  liberty::pitch::MidiTargets midiTargets;std::atomic<float>* pitchMidi=nullptr;liberty::pitch::VoicedBlend voicedBlend;liberty::pitch::GrainShift pitchShifter;liberty::pitch::AdaptiveFormantShift formantShifter;std::atomic<float>* pitchFormants=nullptr;bool formantActive=false;liberty::pitch::MusicalCorrection correction;SmoothedValue<float> pitchRatio;bool studioActive=false;int pitchElapsed=0;
  std::atomic<float>* pitchStudio=nullptr;std::atomic<float>* pitchRoot=nullptr;std::atomic<float>* pitchScale=nullptr;std::atomic<float>* pitchTuning=nullptr;std::atomic<float>* pitchAmount=nullptr;std::atomic<float>* pitchSpeed=nullptr;std::atomic<float>* pitchHuman=nullptr;std::atomic<float>* pitchMode=nullptr;
  liberty::pitch::RegisterTracker registerTracker;liberty::pitch::RollingDetector rollingPitch;std::atomic<float>* pitchAnalysis=nullptr;bool pitchWasOn=false;
- SmoothedValue<float> inGain,outGain;
+ SmoothedValue<float> inGain,outGain,levelMatchWet;
+ liberty::dsp::VocalLevelMatch levelMatcher;std::atomic<float>* levelMatchParam=nullptr;
  std::array<SmoothedValue<float>,5> wet;
  std::array<std::array<SmoothedValue<float>,8>,5> controls;
  int controlCountdown=0;bool controlsInitialised=false;
@@ -287,6 +296,7 @@ public:
   setLookAndFeel(&rotary);liberty::ui::attachProMenus(*this,&rotary);
   settings.onSize=[this](int w){setSize(w,liberty::ui::heightFor(w));};
   settings.onReset=[this]{resetGains();};
+  levelMatchAttachment=std::make_unique<AudioProcessorValueTreeState::ButtonAttachment>(p.state,"level_match",settings.levelMatchButton());
   setResizable(true,true);setResizeLimits(900,liberty::ui::heightFor(900),1800,liberty::ui::heightFor(1800));if(auto* c=getConstrainer())c->setFixedAspectRatio(1504.0/1011.0);setSize(1200,liberty::ui::heightFor(1200));setMode(false);startTimerHz(30);
  }
  ~VocalEditor() override {stopTimer();liberty::ui::attachProMenus(*this,nullptr);setLookAndFeel(nullptr);input.setLookAndFeel(nullptr);output.setLookAndFeel(nullptr);for(auto& t:nav)t.setLookAndFeel(nullptr);easy.setLookAndFeel(nullptr);pro.setLookAndFeel(nullptr);for(auto& s:macros)s.setLookAndFeel(nullptr);}
@@ -388,6 +398,7 @@ private:
  std::array<std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment>,8> macroAttachments;
  Slider input,output;
  std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment> a,b;
+ std::unique_ptr<AudioProcessorValueTreeState::ButtonAttachment> levelMatchAttachment;
  void timerCallback() override {if(french!=proc.frenchUi.load())applyLanguage();presets.setLoaded(proc.loadedPreset.load());repaint(0,0,getWidth(),int(getHeight()*267.f/1011.f)+1);if(currentPage==0)repaint();if(currentPage==5)settings.refreshProcessing(proc.getLatencySamples(),proc.analyzerRate.load());if(currentPage==4)space.repaint();if(currentPage==6)pitch.refresh(proc.getLatencySamples());if(currentPage==3){eq.refresh(proc.analyzerRate.load());std::array<float,2048> frame{};if(proc.spectrum.read(frame)){fftData.fill(0.f);for(size_t i=0;i<frame.size();++i)fftData[i]=frame[i];window.multiplyWithWindowingTable(fftData.data(),2048);fft.performFrequencyOnlyForwardTransform(fftData.data());eq.updateSpectrum(fftData.data(),proc.analyzerRate.load());}}}
  static void setup(Slider& s,Colour c) {
   s.setSliderStyle(Slider::RotaryHorizontalVerticalDrag); s.setTextBoxStyle(Slider::TextBoxBelow,false,80,20);

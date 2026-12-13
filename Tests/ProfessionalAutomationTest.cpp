@@ -31,7 +31,7 @@ int main(){
    if(q->isAutomatable()==requiresRestart)return 6;
    if(requiresRestart)++restart;else live.push_back(q);
   }
-  if(ids.size()!=97||restart!=2||live.size()!=95)return 7;
+  if(ids.size()!=98||restart!=2||live.size()!=96)return 7;
   p->prepareToPlay(sr,n);const int latency=mode?int(std::round(sr*.025)):0;
   AudioBuffer<float> audio(ch,n);MidiBuffer midi;double phase=0,energy=0,peak=0;bool valid=true;
   auto process=[&](){
@@ -64,5 +64,5 @@ int main(){
   std::cout<<sr<<","<<n<<","<<ch<<","<<mode<<","<<peak<<"\n";
  }
  std::cout<<"Automation cases: "<<cases<<"; parameter writes: "<<writes<<"; restored comparisons: "<<comparisons<<"\n";
- return cases==180&&writes==68400&&comparisons==17460?0:14;
+ return cases==180&&writes==69120&&comparisons==17640?0:14;
 }

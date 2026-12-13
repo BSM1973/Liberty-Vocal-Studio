@@ -39,7 +39,7 @@ inline Chain makeChain(int genre,int variant){
  size_t bankIndex=size_t(variant);for(int g=0;g<genre;++g)bankIndex+=size_t(profiles[size_t(g)].count);
  const bool spoken=genre==14;
  const bool acoustic=genre==9||genre==10;
- x.settings={{"input",0},{"output",factoryOutputCorrectionDb.at(bankIndex)},
+ x.settings={{"input",0},{"output",factoryOutputCorrectionDb.at(bankIndex)},{"level_match",1},
  {"eq_enabled",1},{"eq_hp",p.hp},{"eq_low",p.low},{"eq_lowmid",-1.5f},{"eq_mid",0},{"eq_highmid",p.mid},{"eq_high",0},{"eq_air",p.air},{"eq_lp",20000},
  {"compressor_enabled",1},{"compressor_model",float(p.comp)},{"compressor_threshold",p.threshold+4},{"compressor_ratio",std::max(1.6f,p.ratio-.75f)},{"compressor_attack",12},{"compressor_release",110},{"compressor_makeup",3},{"compressor_knee",8},
  {"deesser_enabled",1},{"deesser_frequency",6000},{"deesser_threshold",-25},{"deesser_reduction",4},{"deesser_release",65},
@@ -116,6 +116,39 @@ inline Chain makeChain(int genre,int variant){
    case 3:eq(120,-4,-3,1,6,3,4,18000);comp(0,-16,2,15,90,2,8);sat(2,7,25,35);chorus(2.4f,7,46,150);break;
    case 4:eq(100,-3,-2,0,1,-1,2,16000);comp(1,-19,2,25,180,2,10);sat(1,5,20,-10);verb(7,43,6.5f,70,145);echo(4,380,15,45,135);break;
   }
+ }
+ // Genre voicings deliberately differ across the same archetype. The first
+ // signature retains the published HP setting; creative presets stand alone.
+ struct Voicing {float low,lm,mid,hm,high,air,lp,threshold,ratio,attack,release;int saturation;float tone;};
+ static constexpr std::array<Voicing,15> voices{{
+  {-2,-2, 0, 3, 1, 2,20000,-2, 1.0f,.65f,.85f,4, 25}, // Trap: tight, modern
+  { 3, 1, 2,-2,-1,-1,15500, 1, 0.5f,.8f,1.0f,2,-15}, // Hip-hop: full, central
+  {-4, 1, 3,-1,-4,-3,11500,-3, 1.5f,.55f,.7f,5,-45}, // Drill: dark, edgy
+  { 2,-1,-3, 0, 2, 4,20000, 2,-.5f,1.6f,1.4f,0, 15}, // R&B: silk
+  {-1,-4,-1, 4, 3, 3,20000, 0, 0.0f,1.0f,1.0f,2, 35}, // Pop: polished
+  { 1, 3, 5, 2,-2,-3,14000,-1, 1.0f,.7f,.8f,3, 15}, // Rock: grain and mids
+  {-5,-3, 4, 5,-1,-1,17000,-4, 2.0f,.4f,.55f,5,45}, // Metal: aggressive
+  {-3,-5,-3, 1, 5, 5,20000,-2, 1.0f,.7f,.65f,4,60}, // EDM: glossy and wide
+  { 5, 2,-1, 1,-2, 0,16500, 2,-.6f,1.8f,1.7f,0,-30}, // Soul: body
+  { 1, 4,-4,-4,-3,-1,12000, 4,-1.0f,2.1f,2.1f,1,-45}, // Jazz: mellow
+  {-1, 0,-2,-1, 1, 5,20000, 5,-1.0f,1.7f,1.5f,0,0}, // Folk: air, dynamics
+  { 4,-3, 1,-3,-4,-4,10000, 0, 0.0f,1.2f,1.5f,1,-50}, // Reggae: rounded
+  {-2,-1, 1, 5, 0, 1,18500,-1, 0.5f,.65f,.9f,2,20}, // Latin: presence
+  {-4, 2,-5,-3, 4, 2,17500, 3,-.6f,1.5f,1.9f,0,-10}, // Ambient: diffuse
+  { 2,-5, 4, 2,-1,-3,13500, 0, 0.2f,.85f,1.25f,2,-20} // Speech: intelligibility
+ }};
+ auto get=[&](std::string_view id){for(const auto& s:x.settings)if(s.id==id)return s.value;return 0.f;};
+ if(genre<15){
+  const auto& g=voices[size_t(genre)];
+  set("eq_low",get("eq_low")+g.low);set("eq_lowmid",get("eq_lowmid")+g.lm);
+  set("eq_mid",get("eq_mid")+g.mid);set("eq_highmid",get("eq_highmid")+g.hm);
+  set("eq_high",get("eq_high")+g.high);set("eq_air",get("eq_air")+g.air);
+  set("eq_lp",std::min(get("eq_lp"),g.lp));
+  if(variant!=0){const float hpShift[]={0, -8,12, -16,5, -4,18,24,-20,-28,-12,-24,8,-2,10};set("eq_hp",get("eq_hp")+hpShift[genre]);}
+  if(get("compressor_enabled")>.5f){set("compressor_threshold",std::clamp(get("compressor_threshold")+g.threshold,-60.f,0.f));set("compressor_ratio",std::clamp(get("compressor_ratio")+g.ratio,1.f,20.f));set("compressor_attack",std::clamp(get("compressor_attack")*g.attack,.1f,100.f));set("compressor_release",std::clamp(get("compressor_release")*g.release,5.f,500.f));}
+  if(get("saturation_enabled")>.5f){if(variant!=15)set("saturation_model",float(g.saturation));set("saturation_tone",std::clamp(get("saturation_tone")*.6f+g.tone,-100.f,100.f));}
+  if(get("delay_enabled")>.5f){const float times[]={.85f,.7f,.6f,1.15f,1.f,.8f,.55f,1.4f,1.1f,.9f,1.f,1.65f,.95f,1.8f,1.f};set("delay_time",std::clamp(get("delay_time")*times[genre],20.f,2000.f));}
+  if(get("reverb_enabled")>.5f){const float widths[]={90,65,75,120,110,80,70,145,115,55,80,105,95,150,50};set("reverb_width",widths[genre]);}
  }
  // Bound all tone values to native ranges even for the brightest genre offsets.
  for(auto& s:x.settings){if(s.id=="eq_hp")s.value=std::clamp(s.value,20.f,300.f);else if(s.id=="eq_low"||s.id=="eq_lowmid"||s.id=="eq_mid"||s.id=="eq_highmid"||s.id=="eq_high"||s.id=="eq_air")s.value=std::clamp(s.value,-12.f,12.f);}
