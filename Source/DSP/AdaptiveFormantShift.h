@@ -8,6 +8,7 @@ class AdaptiveFormantShift {
  AdaptiveEnvelope model;GrainShift shift;std::array<std::array<float,256>,2> input{},output{};int head=0,stride=4;unsigned faults=0;
 public:
  void prepare(double sr){model.prepare(sr);stride=model.spacing();shift.prepare(sr);input={};output={};head=0;faults=0;}
+ void reset(double sr){model.prepare(sr);stride=model.spacing();shift.reset();input={};output={};head=0;faults=0;}
  void setRatio(float r){shift.setRatio(r);}
  void setFundamental(float hz){shift.setFundamental(hz);}
  unsigned fallbackCount()const{return faults;}

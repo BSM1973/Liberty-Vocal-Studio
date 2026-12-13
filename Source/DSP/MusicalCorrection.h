@@ -16,7 +16,8 @@ public:
    if(forced>=0||wasForced||!allowed(target,root,scale)||std::abs(note-candidate)+.12f<std::abs(note-target))target=candidate;
    const float keep=mode==1||forced>=0?0.f:std::clamp(humanize,0.f,1.f);
    desired=(target-observed+keep*(observed-center))*100.f*std::clamp(amount,0.f,1.f);
-   desired=std::clamp(desired,-400.f,400.f);
+   // MIDI-directed transposition supports the shifter's full octave range.
+   const float limit=forced>=0?1200.f:400.f;desired=std::clamp(desired,-limit,limit);
   }else voiced=false;wasForced=forced>=0;
   const float a=float(std::exp(-samples/(sr*.001*std::max(.1f,speed))));cents=desired+a*(cents-desired);return cents;
  }

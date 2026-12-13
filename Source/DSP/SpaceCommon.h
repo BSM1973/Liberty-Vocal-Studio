@@ -11,6 +11,7 @@ class Line {
  std::vector<float> memory;size_t head=0;
 public:
  void prepare(double sr,double seconds){memory.assign(size_t(std::ceil(sr*seconds))+4,0.f);head=0;}
+ void reset() noexcept {std::fill(memory.begin(),memory.end(),0.f);head=0;}
  float read(float samples) const noexcept {
   if(memory.empty())return 0.f;
   float d=std::clamp(samples,1.f,float(memory.size()-2));size_t whole=size_t(d);float frac=d-float(whole);

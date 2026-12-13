@@ -7,6 +7,7 @@ class GrainShift {
  std::array<space::Line,2> lines;double sr=48000,phase=0;float span=1920,base=240,ratio=1,nominal=1200,targetSpan=1920,spanAlpha=.001f;
  public:
  void prepare(double rate){sr=rate;span=float(sr*.04);base=float(sr*.005);nominal=base+span*.5f;phase=0;ratio=1;targetSpan=span;spanAlpha=float(1-std::exp(-1./(sr*.015)));for(auto& l:lines)l.prepare(sr,.06);}
+ void reset() noexcept {span=float(sr*.04);base=float(sr*.005);phase=0;ratio=1;targetSpan=span;for(auto& l:lines)l.reset();}
  float referenceDelaySamples()const{return nominal;}
  void setRatio(float r) noexcept{ratio=std::clamp(r,.5f,2.f);}
  // Match the separation of read heads to a whole number of input periods.

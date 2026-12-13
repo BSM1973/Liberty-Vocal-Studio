@@ -26,12 +26,12 @@ public:
  }
  void setFrench(bool value) override{LocalizedPage::setFrench(value);for(int i=0;i<4;++i){tabs[i].setButtonText(tr(names[i]));toggles[i].setButtonText(tr("On"));}if(selected>=2)for(size_t i=0;i<models[selected].size();++i)model.changeItemText(int(i)+1,tr(models[selected][i]));}
  void resized() override{float sx=getWidth()/1444.f,sy=getHeight()/662.f;auto b=[&](float x,float y,float w,float h){return Rectangle<float>{x*sx,y*sy,w*sx,h*sy}.toNearestInt();};
-  for(int i=0;i<2;++i)macroKnobs[i].setBounds(b(42+i*130,102,100,82));
+  for(int i=0;i<2;++i)macroKnobs[i].setBounds(b(42+i*130,110,100,80));
   for(int i=0;i<4;++i){tabs[i].setBounds(b(28+i*350,213,238,42));toggles[i].setBounds(b(270+i*350,213,91,42));}
   model.setBounds(b(990,272,410,40));for(int j=0;j<13;++j)knobs[j].setBounds(b(37+(j%7)*198,337+(j/7)*135,182,100));
  }
  void paint(Graphics& g) override{g.addTransform(AffineTransform::scale(getWidth()/1444.f,getHeight()/662.f));panel(g,{0,0,1444,662});label(g,"STEREO FIELD / WET RETURNS",{22,12,900,28},14,0xffb5b1c6,true);label(g,"Space & Width",{22,39,900,40},31,0xffeeeaf8,true);
-  panel(g,{22,85,1400,112},0xff202135);label(g,"WIDTH",{43,86,110,24},15,0xff70e4bd,true);label(g,"SPACE",{173,86,110,24},15,0xff8cbcff,true);label(g,"Keep the lead centered",{320,105,1070,35},22,0xffeeeaf8,true);label(g,"Parallel wet returns / 0.5 = neutral macro value",{320,145,1070,30},17,0xffaaa7bd);
+  panel(g,{22,85,1400,112},0xff202135);label(g,"WIDTH",{42,86,100,24},15,0xff70e4bd,true,Justification::centred);label(g,"SPACE",{172,86,100,24},15,0xff8cbcff,true,Justification::centred);label(g,"Keep the lead centered",{320,105,1070,35},22,0xffeeeaf8,true);label(g,"Parallel wet returns / 0.5 = neutral macro value",{320,145,1070,30},17,0xffaaa7bd);
   panel(g,{22,266,1400,377},0xff181a29);label(g,names[selected],{42,273,550,36},23,colors[selected],true);
   for(size_t j=0;j<ids[selected].size();++j){if(auto* p=state.getParameter(ids[selected][j])){String name=p->getName(80);name=name.fromFirstOccurrenceOf(" ",false,false);label(g,tr(name),{37.f+float(j%7)*198,314.f+float(j/7)*135,182,24},14,0xffeeeaf8,true,Justification::centred);}}
   if(selected>=2){float db=std::clamp((selected==2?delayMeter:reverbMeter).load(),0.f,36.f);label(g,tr("DUCKING  ")+String(db,1)+" dB",{42,609,300,25},15,colors[selected],true);panel(g,{350,615,1040,12},0xff11131d,5);g.setColour(Colour(colors[selected]));g.fillRoundedRectangle(Rectangle<float>{350,615,1040*db/36.f,12},5);}
