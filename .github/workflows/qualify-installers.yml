@@ -17,8 +17,8 @@ jobs:
         with:
           github-token: ${{ github.token }}
           repository: BSM1973/Liberty-ECHO-86
-          run-id: 49082907471
-          artifact-ids: 16662887423
+          run-id: 49118502537
+          artifact-ids: 16678126397
           merge-multiple: true
           path: delivery
       - name: Verify actual notarized delivery
@@ -26,7 +26,7 @@ jobs:
         run: |
           set -euo pipefail
           cd delivery
-          pkg="LIBERTY-vocal-studio-macOS-ARM64-v0.9.3-SIGNED-NOTARIZED.pkg"
+          pkg="LIBERTY-vocal-studio-macOS-ARM64-v1.0.0-SIGNED-NOTARIZED.pkg"
           shasum -a 256 -c "$pkg.sha256"
           /usr/sbin/pkgutil --check-signature "$pkg"
           /usr/bin/xcrun stapler validate "$pkg"
@@ -35,7 +35,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          pkg="delivery/LIBERTY-vocal-studio-macOS-ARM64-v0.9.3-SIGNED-NOTARIZED.pkg"
+          pkg="delivery/LIBERTY-vocal-studio-macOS-ARM64-v1.0.0-SIGNED-NOTARIZED.pkg"
           receipt="com.libertymusicsoftware.vocal-studio.installer"
           au="/Library/Audio/Plug-Ins/Components/LIBERTY VOCAL STUDIO.component"
           vst="/Library/Audio/Plug-Ins/VST3/LIBERTY VOCAL STUDIO.vst3"
@@ -51,7 +51,7 @@ jobs:
             signature="$(/usr/bin/codesign --display --verbose=2 "$bundle" 2>&1)"
             grep -Fq 'Authority=Developer ID Application:' <<< "$signature"
             plist="$bundle/Contents/Info.plist"
-            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = 0.9.3
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = 1.0.0
             exe="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")"
             test -x "$bundle/Contents/MacOS/$exe"
             test "$(/usr/bin/lipo -archs "$bundle/Contents/MacOS/$exe")" = arm64
@@ -90,19 +90,19 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 49082863199
-          artifact-ids: 16662494849
+          run-id: 49118491615
+          artifact-ids: 16678037799
           merge-multiple: true
           path: delivery
       - name: Verify, install, compare and uninstall exact EXE
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $exe = (Resolve-Path 'delivery/Liberty-Vocal-Studio-0.9.3-Windows-x64.exe').Path
+          $exe = (Resolve-Path 'delivery/Liberty-Vocal-Studio-1.0.0-Windows-x64.exe').Path
           $expected = ((Get-Content 'delivery/SHA256SUMS.txt' -Raw).Trim() -split '\s+')[0]
           if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $expected) { throw 'Installer hash mismatch' }
           $manifest = Get-Content 'delivery/source-manifest.json' -Raw | ConvertFrom-Json
-          if ($manifest.commit -ne '7bf4d709bdcae2507f1d8827f88f33cd50f99f51' -or $manifest.run_id -ne '48995817723' -or $manifest.version -ne '0.9.3' -or $manifest.platform -ne 'Windows-x64') { throw 'Wrong source manifest' }
+          if ($manifest.commit -ne 'c5fdf44efcf896a11f3995f89a7d1a6ed0475598' -or $manifest.run_id -ne '49086299171' -or $manifest.version -ne '1.0.0' -or $manifest.platform -ne 'Windows-x64') { throw 'Wrong source manifest' }
           $bundle = Join-Path $env:CommonProgramFiles 'VST3\LIBERTY VOCAL STUDIO.vst3'
           if (Test-Path -LiteralPath $bundle) { throw 'Unexpected pre-existing plugin' }
           $p = Start-Process -FilePath $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait -PassThru
