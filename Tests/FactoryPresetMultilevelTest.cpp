@@ -11,6 +11,7 @@ using namespace liberty::presets;
 int main(){std::unique_ptr<juce::AudioProcessor> p(createPluginFilter());const auto bank=makeBank();int count=0;
  std::array<std::map<std::string,std::vector<double>>,3> gains;
  std::array<double,3> peaks{};
+ std::map<std::string,double> chainPeaks;bool peakFailed=false;
  std::array<int,3> counts{};
  const std::array<double,3> spreadLimits{1.1,7.5,10.0};
  const std::array<float,3> amplitudes{.12f,.35f,.60f};
@@ -26,14 +27,17 @@ int main(){std::unique_ptr<juce::AudioProcessor> p(createPluginFilter());const a
   if(out<1e-8||input<=0||samples==0||tails==0)return 3;
   const double gain=10.*std::log10(out/input);if(!std::isfinite(gain))return 5;
   gains[level][chain.id].push_back(gain);peaks[level]=std::max(peaks[level],peak);++counts[level];
-  if(peak>=peakLimit){std::cerr<<"Peak margin failed: "<<chain.id<<","<<sr<<","<<amplitude<<","<<peak<<"\n";return 6;}
+  chainPeaks[chain.id]=std::max(chainPeaks[chain.id],peak);if(peak>=peakLimit)peakFailed=true;
   std::cout<<sr<<","<<n<<","<<chain.id<<","<<signal<<","<<amplitude<<","<<std::sqrt(input/samples)<<","<<std::sqrt(out/samples)<<","<<peak<<","<<jump<<","<<std::sqrt(tail/tails)<<"\n";p->releaseResources();++count;}
  std::cout<<"Rendered "<<count<<" synthetic preset cases\n";if(count!=5400)return 4;
+ bool spreadFailed=false;bool levelFailed=false;
  for(size_t level=0;level<amplitudes.size();++level){
   if(counts[level]!=1800||gains[level].size()!=200)return 7;
   double lo=100.,hi=-100.;
   for(auto& [id,values]:gains[level]){if(values.size()!=9)return 8;std::sort(values.begin(),values.end());const double median=values[4];lo=std::min(lo,median);hi=std::max(hi,median);}
   std::cout<<"level_summary,"<<amplitudes[level]<<","<<counts[level]<<","<<lo<<","<<hi<<","<<hi-lo<<","<<peaks[level]<<"\n";
-  if(hi-lo>spreadLimits[level])return 9;
+  if(hi-lo>spreadLimits[level])spreadFailed=true;
+  if(level==0&&(lo< -1.0||hi>1.5))levelFailed=true;
  }
- return 0;}
+ for(size_t i=0;i<bank.size();++i){const auto& chain=bank[i];auto v=gains[0].at(chain.id);std::sort(v.begin(),v.end());const double median=v[4],maxPeak=chainPeaks.at(chain.id);const double correction=std::min(-median,20.*std::log10(peakLimit/std::max(maxPeak,1e-10))-.15);std::cout<<"proposed_trim,"<<chain.id<<","<<median<<","<<maxPeak<<","<<std::clamp(double(factoryOutputCorrectionDb[i])+correction,-24.,24.)<<"\n";}
+ if(peakFailed)return 6;if(spreadFailed)return 9;if(levelFailed)return 10;return 0;}

@@ -33,13 +33,92 @@ inline Chain makeChain(int genre,int variant){
  static constexpr std::array<std::string_view,20> names{"Signature","Close","Warm","Bright","Punch","Smooth","Airy","Dense","Dry","Space","Wide","Intimate","Presence","Soft","Forward","Tape","Plate","Echo","Focus","Night"};
  static constexpr std::array<std::string_view,5> roles{"Lead","Backing","Lead","Lead","Ad-lib"};
  static constexpr std::array<std::string_view,5> characters{"Balanced","Warm","Clear","Punchy","Spacious"};
- float v=float(variant),tone=float(variant%5)-2.f,space=float(variant/5),dynamic=float(variant%4);
  Chain x{"LVS-"+std::to_string(genre+1)+"-"+std::to_string(variant+1),std::string(p.name)+" - "+std::string(names.at(size_t(variant))),p.genre,roles[size_t(variant%5)],characters[size_t(variant%5)],1+variant%5,{}};
- // Explicit real DSP parameters in native units; no random generation.
- // Factory chains preserve requested Record/Studio and key/scale settings.
- const bool spoken=genre==14;
+ // Different production intentions, not small arithmetic increments.
+ // Preserve host parameter IDs, bank IDs and protected pitch key/mode.
  size_t bankIndex=size_t(variant);for(int g=0;g<genre;++g)bankIndex+=size_t(profiles[size_t(g)].count);
- x.settings={{"input",0},{"output",calibratedOutputDb.at(bankIndex)},{"eq_enabled",1},{"eq_hp",p.hp+2*v},{"eq_low",p.low+.35f*tone},{"eq_lowmid",-1.f-.4f*dynamic},{"eq_highmid",p.mid+.4f*tone},{"eq_air",p.air+.35f*tone},{"compressor_enabled",1},{"compressor_model",float(p.comp)},{"compressor_threshold",p.threshold-.5f*dynamic},{"compressor_ratio",p.ratio+.25f*dynamic},{"compressor_attack",4.f+dynamic*3},{"compressor_release",65.f+8*v},{"deesser_enabled",1},{"deesser_threshold",-25.f-tone},{"deesser_reduction",5.f+dynamic},{"saturation_enabled",1},{"saturation_model",float(p.sat)},{"saturation_drive",p.drive+.5f*v},{"saturation_mix",18.f+3*v},{"saturation_output",-2},{"reverb_enabled",!spoken&&variant!=8?1.f:0.f},{"reverb_model",float(p.verb)},{"reverb_mix",spoken?0.f:p.reverb+space*2},{"reverb_decay",p.decay+.1f*dynamic},{"delay_enabled",p.delay>0&&variant!=8?1.f:0.f},{"delay_model",float(p.echo)},{"delay_time",100.f+18*v},{"delay_mix",p.delay+space},{"delay_feedback",18.f+dynamic*4},{"doubler_enabled",!spoken&&variant%5==4?1.f:0.f},{"doubler_mix",12.f+v},{"chorus_enabled",!spoken&&variant%7==6?1.f:0.f},{"chorus_mix",10.f+v},{"macro_body",.5f},{"macro_clarity",.5f},{"macro_presence",.5f},{"macro_dynamics",.5f},{"macro_color",.5f},{"macro_air",.5f},{"macro_width",.5f},{"macro_space",.5f}};
+ const bool spoken=genre==14;
+ const bool acoustic=genre==9||genre==10;
+ x.settings={{"input",0},{"output",factoryOutputCorrectionDb.at(bankIndex)},
+ {"eq_enabled",1},{"eq_hp",p.hp},{"eq_low",p.low},{"eq_lowmid",-1.5f},{"eq_mid",0},{"eq_highmid",p.mid},{"eq_high",0},{"eq_air",p.air},{"eq_lp",20000},
+ {"compressor_enabled",1},{"compressor_model",float(p.comp)},{"compressor_threshold",p.threshold+4},{"compressor_ratio",std::max(1.6f,p.ratio-.75f)},{"compressor_attack",12},{"compressor_release",110},{"compressor_makeup",3},{"compressor_knee",8},
+ {"deesser_enabled",1},{"deesser_frequency",6000},{"deesser_threshold",-25},{"deesser_reduction",4},{"deesser_release",65},
+ {"saturation_enabled",!acoustic?1.f:0.f},{"saturation_model",float(p.sat)},{"saturation_drive",p.drive},{"saturation_mix",25},{"saturation_tone",0},{"saturation_output",0},
+ {"reverb_enabled",!spoken?1.f:0.f},{"reverb_model",float(p.verb)},{"reverb_mix",spoken?0.f:p.reverb},{"reverb_decay",p.decay},{"reverb_predelay",24},{"reverb_size",50},{"reverb_width",90},{"reverb_duck",30},
+ {"delay_enabled",0},{"delay_model",float(p.echo)},{"delay_time",180},{"delay_mix",0},{"delay_feedback",20},{"delay_duck",35},{"delay_width",95},
+ {"doubler_enabled",0},{"doubler_mix",0},{"doubler_time",18},{"doubler_width",100},
+ {"chorus_enabled",0},{"chorus_mix",0},{"chorus_rate",.8f},{"chorus_depth",3},{"chorus_width",100},
+ {"macro_body",.5f},{"macro_clarity",.5f},{"macro_presence",.5f},{"macro_dynamics",.5f},{"macro_color",.5f},{"macro_air",.5f},{"macro_width",.5f},{"macro_space",.5f}};
+ auto set=[&](std::string_view id,float value){for(auto& s:x.settings)if(s.id==id){s.value=value;return;}x.settings.push_back({id,value});};
+ auto dry=[&]{set("reverb_enabled",0);set("reverb_mix",0);set("delay_enabled",0);set("delay_mix",0);set("doubler_enabled",0);set("doubler_mix",0);set("chorus_enabled",0);set("chorus_mix",0);};
+ auto eq=[&](float hp,float low,float lm,float mid,float hm,float high,float air,float lp){set("eq_hp",hp);set("eq_low",low);set("eq_lowmid",lm);set("eq_mid",mid);set("eq_highmid",hm);set("eq_high",high);set("eq_air",air);set("eq_lp",lp);};
+ auto comp=[&](int model,float threshold,float ratio,float attack,float release,float makeup,float knee){set("compressor_enabled",1);set("compressor_model",float(model));set("compressor_threshold",threshold);set("compressor_ratio",ratio);set("compressor_attack",attack);set("compressor_release",release);set("compressor_makeup",makeup);set("compressor_knee",knee);};
+ auto sat=[&](int model,float drive,float mix,float tone){set("saturation_enabled",mix>0?1.f:0.f);set("saturation_model",float(model));set("saturation_drive",drive);set("saturation_mix",mix);set("saturation_tone",tone);set("saturation_output",0);};
+ auto verb=[&](int model,float mix,float decay,float pre,float width){set("reverb_enabled",mix>0?1.f:0.f);set("reverb_model",float(model));set("reverb_mix",mix);set("reverb_decay",decay);set("reverb_predelay",pre);set("reverb_width",width);};
+ auto echo=[&](int model,float ms,float mix,float feedback,float width){set("delay_enabled",mix>0?1.f:0.f);set("delay_model",float(model));set("delay_time",ms);set("delay_mix",mix);set("delay_feedback",feedback);set("delay_width",width);};
+ auto doubleVoice=[&](float ms,float mix,float width){set("doubler_enabled",1);set("doubler_time",ms);set("doubler_mix",mix);set("doubler_width",width);};
+ auto chorus=[&](float rate,float depth,float mix,float width){set("chorus_enabled",1);set("chorus_rate",rate);set("chorus_depth",depth);set("chorus_mix",mix);set("chorus_width",width);};
+ // Explicit archetypes. Genre-specific EQ offsets and processor choices give each a context.
+ const float hp=p.hp,low=p.low,mid=p.mid,air=p.air;
+ switch(variant){
+ case 0: // Signature: genre's baseline, a compact, mix-ready chain.
+   if(!spoken&&p.delay>0)echo(p.echo,160,6,12,80);
+   break;
+ case 1: // Close: dry, intimate, strong low register, optical leveling.
+   dry();eq(std::max(40.f,hp-25),low+2,1,-1,mid-2,-2,air-2,16000);comp(1,-23,2.4f,30,190,4,12);sat(0,4,18,-35);break;
+ case 2: // Warm: darker vintage tone and softly saturated body.
+   dry();eq(std::max(45.f,hp-15),low+3,2,-1,-2,-4,-3,10000);comp(4,-22,3,18,160,4,9);sat(1,12,45,-45);if(!spoken)verb(3,10,1.3f,15,65);break;
+ case 3: // Bright: high definition, low-mid scoop and fast consonants.
+   dry();eq(hp+35,low-2,-4,1,mid+3,4,air+3,20000);comp(0,-17,2,7,70,2,5);sat(2,3,10,40);set("deesser_frequency",8000);set("deesser_reduction",6);if(!spoken)verb(2,8,.8f,32,90);break;
+ case 4: // Punch: fast FET, parallel color and short slap.
+   dry();eq(hp,low,-2,2,mid+2,0,air,18500);comp(2,-24,5.5f,3,65,6,3);sat(4,10,40,20);if(!spoken)echo(3,75,18,8,105);break;
+ case 5: // Smooth: slow leveling, restrained highs, room.
+   dry();eq(hp-10,low+1,-1,-2,mid-2,-1,air-1,14500);comp(1,-20,1.8f,45,250,2,15);sat(0,3,12,-20);verb(1,17,1.6f,12,75);break;
+ case 6: // Airy: open, delicate top and luminous stereo tail.
+   dry();eq(hp+15,low-2,-3,-1,mid,3,air+5,20000);comp(0,-15,1.6f,22,125,1.5f,12);sat(0,2,0,0);set("deesser_threshold",-22);verb(2,26,2.5f,48,125);break;
+ case 7: // Dense: compressed center, pronounced harmonic body.
+   dry();eq(hp+10,low+1,2,2,mid+1,-1,air-1,15500);comp(5,-26,7,2,95,8,4);sat(3,13,48,-10);doubleVoice(12,15,55);break;
+ case 8: // Dry: clean uncolored utility, no compressor or spatial returns.
+   dry();eq(hp,0,0,0,0,0,0,20000);set("compressor_enabled",0);set("deesser_enabled",0);sat(0,0,0,0);break;
+ case 9: // Space: long, clearly audible hall, stereo echoes kept separate.
+   dry();eq(hp+5,low-1,-3,-1,mid-1,0,air+2,18000);comp(1,-17,2.2f,25,170,2,10);sat(0,3,10,0);verb(5,42,4.2f,55,145);echo(2,350,13,35,135);break;
+ case 10: // Wide: large double, no long wash.
+   dry();eq(hp+20,low-2,-3,0,mid,1,air+1,19000);comp(0,-19,2.5f,15,90,3,8);sat(2,5,20,0);doubleVoice(26,42,150);set("doubler_separation",12);set("doubler_mod",2);verb(1,8,.7f,25,100);break;
+ case 11: // Intimate: whisper/detail, slow and soft.
+   dry();eq(std::max(35.f,hp-30),low+2,-1,0,mid-3,-2,air+1,15000);comp(4,-26,2.5f,40,260,5,14);sat(0,5,22,-25);verb(0,5,.5f,5,50);break;
+ case 12: // Presence: assertive upper mids and controlled transients.
+   dry();eq(hp+30,low-3,-4,2,mid+4,2,air,17500);comp(3,-21,4,12,60,4,5);sat(2,8,30,35);set("deesser_frequency",6500);break;
+ case 13: // Soft: low dynamic pressure, warm diffusion.
+   dry();eq(hp-10,low+1,1,-2,mid-3,-3,air-2,13000);comp(1,-16,1.6f,55,320,1.5f,15);sat(0,2,0,0);verb(3,24,2.8f,14,100);break;
+ case 14: // Forward: highly focused modern lead.
+   dry();eq(hp+25,low-2,-3,3,mid+2,1,air+1,19000);comp(5,-25,6,5,75,7,6);sat(4,8,35,15);verb(0,5,.6f,30,75);break;
+ case 15: // Tape: obvious tape color, band limitation and short echo.
+   dry();eq(hp+20,low+1,2,1,mid-2,-3,-4,8500);comp(4,-22,3.8f,20,180,4,10);sat(1,18,65,-40);echo(5,120,24,30,80);set("delay_highcut",3500);break;
+ case 16: // Plate: long bright plate tail, no delay.
+   dry();eq(hp+10,low-1,-2,0,mid+1,2,air+3,20000);comp(0,-18,2.8f,15,115,3,8);sat(2,4,15,10);verb(2,40,3.2f,45,130);break;
+ case 17: // Echo: rhythmically independent ping pong repeats.
+   dry();eq(hp+20,low-1,-2,1,mid,0,air,17000);comp(2,-19,3,8,90,3,5);sat(3,7,25,0);echo(2,280,42,48,150);set("delay_duck",10);set("delay_highcut",4800);break;
+ case 18: // Focus: telephone-style band-limited character.
+   dry();eq(280,-9,-5,6,mid+4,-5,-8,6000);comp(3,-23,5,5,70,5,3);sat(5,15,45,30);break;
+ case 19: // Night: modulated dark, spacious texture.
+   dry();eq(hp+15,low+1,0,-1,mid-2,-4,-3,9500);comp(4,-20,3,28,220,4,10);sat(1,11,45,-35);chorus(.45f,5,25,140);verb(3,26,3.5f,35,130);break;
+ }
+ // Spoken word remains dry; the five creative slots are deliberately bold.
+ if(spoken)dry();
+ if(genre==15){
+  static constexpr std::array<std::string_view,5> creativeNames{"Broken Radio","Ghost Double","Crushed Voice","Metallic Chorus","Cathedral Echo"};
+  x.name=std::string(p.name)+" - "+std::string(creativeNames[size_t(variant)]);
+  dry();
+  switch(variant){
+   case 0:eq(280,-10,-6,6,8,-6,-10,6000);comp(3,-22,5,4,80,5,3);sat(5,19,65,40);break;
+   case 1:eq(100,-3,-2,-1,1,-2,0,13000);comp(1,-20,2.5f,25,170,3,10);sat(0,4,15,-15);doubleVoice(32,48,150);verb(3,12,2,40,130);break;
+   case 2:eq(130,-3,2,4,5,-2,-2,11000);comp(5,-26,8,2,80,8,3);sat(5,22,70,0);break;
+   case 3:eq(120,-4,-3,1,6,3,4,18000);comp(0,-16,2,15,90,2,8);sat(2,7,25,35);chorus(2.4f,7,46,150);break;
+   case 4:eq(100,-3,-2,0,1,-1,2,16000);comp(1,-19,2,25,180,2,10);sat(1,5,20,-10);verb(7,43,6.5f,70,145);echo(4,380,15,45,135);break;
+  }
+ }
+ // Bound all tone values to native ranges even for the brightest genre offsets.
+ for(auto& s:x.settings){if(s.id=="eq_hp")s.value=std::clamp(s.value,20.f,300.f);else if(s.id=="eq_low"||s.id=="eq_lowmid"||s.id=="eq_mid"||s.id=="eq_highmid"||s.id=="eq_high"||s.id=="eq_air")s.value=std::clamp(s.value,-12.f,12.f);}
  return x;
 }
 inline std::vector<Chain> makeBank(bool full=true){std::vector<Chain> bank;bank.reserve(full?200:16);for(int g=0;g<int(profiles.size());++g)for(int v=0;v<(full?profiles[size_t(g)].count:1);++v)bank.push_back(makeChain(g,v));return bank;}
