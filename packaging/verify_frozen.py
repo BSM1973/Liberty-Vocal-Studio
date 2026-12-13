@@ -6,9 +6,9 @@ import pathlib
 import shutil
 import stat
 
-SOURCE_RUN = "48823151393"
-SOURCE_COMMIT = "13962baf22ae86ca23bcbf8705c819b688d8d220"
-VERSION = "0.9.0"
+SOURCE_RUN = "48995817723"
+SOURCE_COMMIT = "7bf4d709bdcae2507f1d8827f88f33cd50f99f51"
+VERSION = "0.9.3"
 NAME = "LIBERTY VOCAL STUDIO"
 
 def require(ok, message):
