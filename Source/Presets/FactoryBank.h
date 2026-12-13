@@ -150,6 +150,13 @@ inline Chain makeChain(int genre,int variant){
   if(get("delay_enabled")>.5f){const float times[]={.85f,.7f,.6f,1.15f,1.f,.8f,.55f,1.4f,1.1f,.9f,1.f,1.65f,.95f,1.8f,1.f};set("delay_time",std::clamp(get("delay_time")*times[genre],20.f,2000.f));}
   if(get("reverb_enabled")>.5f){const float widths[]={90,65,75,120,110,80,70,145,115,55,80,105,95,150,50};set("reverb_width",widths[genre]);}
  }
+ // Jazz Warm: deliberately different from the dry optical Close chain.
+ // A smoky, mid-forward tape sound with audible dark room reflections.
+ if(genre==9&&variant==2){
+  set("eq_hp",105);set("eq_low",2);set("eq_lowmid",3);set("eq_mid",5);
+  set("eq_highmid",-5);set("eq_high",-5);set("eq_air",-5);set("eq_lp",7800);
+  sat(1,15,55,-55);verb(3,22,1.8f,18,85);
+ }
  // Bound all tone values to native ranges even for the brightest genre offsets.
  for(auto& s:x.settings){if(s.id=="eq_hp")s.value=std::clamp(s.value,20.f,300.f);else if(s.id=="eq_low"||s.id=="eq_lowmid"||s.id=="eq_mid"||s.id=="eq_highmid"||s.id=="eq_high"||s.id=="eq_air")s.value=std::clamp(s.value,-12.f,12.f);}
  return x;

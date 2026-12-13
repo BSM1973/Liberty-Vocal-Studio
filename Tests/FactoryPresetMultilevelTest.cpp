@@ -39,5 +39,6 @@ int main(){std::unique_ptr<juce::AudioProcessor> p(createPluginFilter());const a
   if(hi-lo>spreadLimits[level])spreadFailed=true;
   if(level==0&&(lo< -1.0||hi>1.5))levelFailed=true;
  }
- for(size_t i=0;i<bank.size();++i){const auto& chain=bank[i];auto v=gains[0].at(chain.id);std::sort(v.begin(),v.end());const double median=v[4],maxPeak=chainPeaks.at(chain.id);const double correction=std::min(-median,20.*std::log10(peakLimit/std::max(maxPeak,1e-10))-.15);std::cout<<"proposed_trim,"<<chain.id<<","<<median<<","<<maxPeak<<","<<std::clamp(double(factoryOutputCorrectionDb[i])+correction,-24.,24.)<<"\n";}
+ for(size_t i=0;i<bank.size();++i){const auto& chain=bank[i];auto v=gains[0].at(chain.id);std::sort(v.begin(),v.end());const double median=v[4],maxPeak=chainPeaks.at(chain.id);// The enabled sample-peak guard already bounds peaks. Calibrate low-level RMS independently.
+  const double correction=.25-median;std::cout<<"proposed_trim,"<<chain.id<<","<<median<<","<<maxPeak<<","<<std::clamp(double(factoryOutputCorrectionDb[i])+correction,-24.,24.)<<"\n";}
  if(peakFailed)return 6;if(spreadFailed)return 9;if(levelFailed)return 10;return 0;}
