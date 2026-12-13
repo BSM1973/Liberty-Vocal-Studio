@@ -1,0 +1,54 @@
+{
+  "product": "LIBERTY VOCAL STUDIO",
+  "version": "0.9.3",
+  "status": "technical-gold-master-qualified",
+  "commercial_approval": "pending manual DAW visual and listening acceptance",
+  "source": {
+    "commit": "7bf4d709bdcae2507f1d8827f88f33cd50f99f51",
+    "run": 48995817723,
+    "tests_per_platform": 54,
+    "captures_per_platform": 112
+  },
+  "qualification": {
+    "run": 49083665494,
+    "macos": "success",
+    "windows": "success"
+  },
+  "deliveries": [
+    {
+      "platform": "macOS ARM64",
+      "formats": [
+        "AU",
+        "VST3"
+      ],
+      "installer": "PKG",
+      "signed": true,
+      "apple_notarization": "Accepted",
+      "repo": "BSM1973/Liberty-ECHO-86",
+      "run": 49082907471,
+      "artifact_id": 16662887423,
+      "archive_digest": "sha256:8f47bd2f50c83bdb9532c55598fa044923537c2fb4606d2f620b0627104e4562",
+      "expires_at": "2027-03-13T07:39:15Z"
+    },
+    {
+      "platform": "Windows x64",
+      "formats": [
+        "VST3"
+      ],
+      "installer": "EXE",
+      "signed": false,
+      "repo": "BSM1973/Liberty-Vocal-Studio",
+      "run": 49082863199,
+      "artifact_id": 16662494849,
+      "archive_digest": "sha256:cdf55db2de0601b53b29af0cbdf69bfe41b8719c2252a8806935a331016b0691",
+      "expires_at": "2027-03-13T07:38:45Z"
+    }
+  ],
+  "limitations": [
+    "macOS Intel not delivered",
+    "Windows Authenticode not signed",
+    "macOS removal is manual",
+    "Physical DAW visual and real vocal listening tests not independently confirmed"
+  ],
+  "publication": "not published; retain original artifact bytes; no version bump or rebuild"
+}
