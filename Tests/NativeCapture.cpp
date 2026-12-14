@@ -105,6 +105,7 @@ int main(int argc,char** argv){
   if(!capture(*editor,folder,"fr-studio-settings-"+String(width)))return 20;
  }
  std::cout<<"Studio Settings captures: active mode and 25 ms latency at 900/1200 px\n";
+ language->setSelectedId(2,sendNotificationSync);
  MemoryBlock saved;p->getStateInformation(saved);std::unique_ptr<AudioProcessor> restored(createPluginFilter());restored->setStateInformation(saved.getData(),int(saved.getSize()));std::unique_ptr<AudioProcessorEditor> restoredEditor(restored->createEditor());if(!restoredEditor||!languageSelector(*restoredEditor)||languageSelector(*restoredEditor)->getSelectedId()!=2)return 11;
  if(liberty::ui::translated("CLARITY",true)!=String::fromUTF8("CLART\xc3\x89")||liberty::ui::translated("Settings",true)!=String::fromUTF8("R\xc3\xa9glages"))return 12;
  restoredEditor.reset();
