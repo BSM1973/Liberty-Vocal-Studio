@@ -13,6 +13,11 @@ static TextButton* findButton(Component& root,const String& name){
  return nullptr;
 }
 static bool click(Component& root,const String& name){if(auto* b=findButton(root,name);b&&b->onClick){b->onClick();return true;}return false;}
+static ComboBox* findComboBox(Component& root,const String& id){
+ if(auto* box=dynamic_cast<ComboBox*>(&root);box&&box->getComponentID()==id)return box;
+ for(int i=0;i<root.getNumChildComponents();++i)if(auto* child=root.getChildComponent(i))if(auto* box=findComboBox(*child,id))return box;
+ return nullptr;
+}
 static bool validVisibleBounds(Component& root){
  for(int i=0;i<root.getNumChildComponents();++i){auto* child=root.getChildComponent(i);if(!child||!child->isVisible())continue;const auto b=child->getBounds();if(b.isEmpty()||!root.getLocalBounds().contains(b)){std::cerr<<"Invalid visible bounds: "<<child->getName()<<"\n";return false;}}
  return true;
@@ -86,6 +91,20 @@ int main(int argc,char** argv){
   for(const char* effect:{"Doubler","Chorus","Delay","Reverb"})if(!click(*editor,tr(effect))||!capture(*editor,folder,prefix+"space-"+String(effect)+"-"+String(width)))return 16;
  }
  }
+ // Capture the active processing status after a live switch to Studio.
+ language->setSelectedId(1,sendNotificationSync);
+ Thread::sleep(100);Timer::callPendingTimersSynchronously();
+ auto* processingMode=findComboBox(*editor,"pitch_studio");if(!processingMode)return 17;
+ processingMode->setSelectedId(2,sendNotificationSync);
+ Thread::sleep(100);Timer::callPendingTimersSynchronously();
+ if(p->getLatencySamples()!=1200)return 18;
+ for(int width:{900,1200}){
+  editor->setSize(width,(width*1011+752)/1504);
+  if(!click(*editor,liberty::ui::translated("Settings",true)))return 19;
+  Thread::sleep(100);Timer::callPendingTimersSynchronously();
+  if(!capture(*editor,folder,"fr-studio-settings-"+String(width)))return 20;
+ }
+ std::cout<<"Studio Settings captures: active mode and 25 ms latency at 900/1200 px\n";
  MemoryBlock saved;p->getStateInformation(saved);std::unique_ptr<AudioProcessor> restored(createPluginFilter());restored->setStateInformation(saved.getData(),int(saved.getSize()));std::unique_ptr<AudioProcessorEditor> restoredEditor(restored->createEditor());if(!restoredEditor||!languageSelector(*restoredEditor)||languageSelector(*restoredEditor)->getSelectedId()!=2)return 11;
  if(liberty::ui::translated("CLARITY",true)!=String::fromUTF8("CLART\xc3\x89")||liberty::ui::translated("Settings",true)!=String::fromUTF8("R\xc3\xa9glages"))return 12;
  restoredEditor.reset();
