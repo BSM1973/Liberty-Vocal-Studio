@@ -103,7 +103,7 @@ jobs:
           $expected = ((Get-Content 'delivery/SHA256SUMS.txt' -Raw).Trim() -split '\s+')[0]
           if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $expected) { throw 'Installer hash mismatch' }
           $manifest = Get-Content 'delivery/source-manifest.json' -Raw | ConvertFrom-Json
-          if ($manifest.commit -ne '9dd923225d79d252c5d455be02f05577a5831175' -or $manifest.run_id -ne '49274260214' -or $manifest.version -ne '1.0.2' -or $manifest.platform -ne 'Windows-x64') { throw 'Wrong source manifest' }
+          if ($manifest.commit -ne '9b1e4521ea6527771765dfce5a97fa9231a59647' -or $manifest.run_id -ne '49301381244' -or $manifest.version -ne '1.0.2' -or $manifest.platform -ne 'Windows-x64') { throw 'Wrong source manifest' }
           $bundle = Join-Path $env:CommonProgramFiles 'VST3\LIBERTY VOCAL STUDIO.vst3'
           if (Test-Path -LiteralPath $bundle) { throw 'Unexpected pre-existing plugin' }
           $p = Start-Process -FilePath $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait -PassThru
