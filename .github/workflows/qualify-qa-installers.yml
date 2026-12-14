@@ -1,0 +1,109 @@
+name: Qualify unsigned Vocal Studio v1.0.2 QA installers
+on:
+  workflow_run:
+    workflows: ["Vocal Studio unsigned v1.0.2 QA installers"]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  mac:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - name: Download unsigned macOS QA installer
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.event.workflow_run.id }}
+          name: Liberty-Vocal-Studio-1.0.2-QA-Installer-macOS-arm64
+          path: delivery
+      - name: Verify, install, AU validate and remove exact v1.0.2 package
+        shell: bash
+        run: |
+          set -euo pipefail
+          pkg="delivery/Liberty-Vocal-Studio-1.0.2-macOS-arm64.pkg"
+          test -f "$pkg"
+          expected="$(awk 'NR==1 {print $1}' delivery/SHA256SUMS.txt)"
+          actual="$(shasum -a 256 "$pkg" | awk '{print $1}')"
+          test "$actual" = "$expected"
+          python3 - <<'PY'
+          import json
+          m=json.load(open("delivery/source-manifest.json",encoding="utf-8"))
+          assert m["version"]=="1.0.2" and m["commit"]=="86503936adfd41e395fda380ba51e4b8d52076cc"
+          assert m["run_id"]=="49235165933" and m["platform"]=="macOS-arm64"
+          PY
+          au="/Library/Audio/Plug-Ins/Components/LIBERTY VOCAL STUDIO.component"
+          vst="/Library/Audio/Plug-Ins/VST3/LIBERTY VOCAL STUDIO.vst3"
+          test ! -e "$au"
+          test ! -e "$vst"
+          pkgutil --expand-full "$pkg" "$RUNNER_TEMP/lvs-qa-expanded"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$RUNNER_TEMP/lvs-qa-expanded/Payload$au/Contents/Info.plist")" = 1.0.2
+          sudo /usr/sbin/installer -pkg "$pkg" -target /
+          for bundle in "$au" "$vst"; do
+            test -d "$bundle"
+            diff -qr "$RUNNER_TEMP/lvs-qa-expanded/Payload$bundle" "$bundle"
+          done
+          sudo /usr/bin/codesign --force --deep --sign - "$au"
+          /usr/bin/killall -u "$(id -un)" AudioComponentRegistrar 2>/dev/null || true
+          /usr/bin/auval -v aumf Lvst Lbms > "$RUNNER_TEMP/lvs-auval.txt" 2>&1
+          grep -Fq 'AU VALIDATION SUCCEEDED' "$RUNNER_TEMP/lvs-auval.txt"
+          sudo rm -rf "$au" "$vst"
+          sudo pkgutil --forget com.libertymusicsoftware.vocalstudio.pkg
+          test ! -e "$au"
+          test ! -e "$vst"
+          echo "Unsigned v1.0.2 package installed, exact payload verified, AU validated and removed on ephemeral macOS runner."
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Vocal-Studio-v1.0.2-AU-validation
+          path: ${{ runner.temp }}/lvs-auval.txt
+          if-no-files-found: warn
+  windows:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - name: Download unsigned Windows QA installer
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.event.workflow_run.id }}
+          name: Liberty-Vocal-Studio-1.0.2-QA-Installer-Windows-x64
+          path: delivery
+      - name: Verify, install, compare and uninstall exact v1.0.2 installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path 'delivery/Liberty-Vocal-Studio-1.0.2-Windows-x64.exe').Path
+          $expected = ((Get-Content 'delivery/SHA256SUMS.txt' -Raw).Trim() -split '\s+')[0]
+          if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $expected) { throw 'Installer hash mismatch' }
+          $manifest = Get-Content 'delivery/source-manifest.json' -Raw | ConvertFrom-Json
+          if ($manifest.commit -ne '86503936adfd41e395fda380ba51e4b8d52076cc' -or $manifest.run_id -ne '49235165933' -or $manifest.version -ne '1.0.2' -or $manifest.platform -ne 'Windows-x64') { throw 'Wrong source manifest' }
+          $bundle = Join-Path $env:CommonProgramFiles 'VST3\LIBERTY VOCAL STUDIO.vst3'
+          if (Test-Path -LiteralPath $bundle) { throw 'Unexpected pre-existing plugin' }
+          $p = Start-Process -FilePath $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installation failed: $($p.ExitCode)" }
+          $entry = @($manifest.bundles | Where-Object format -eq 'VST3')
+          if ($entry.Count -ne 1 -or $entry[0].architecture -ne 'x86_64') { throw 'Wrong manifest bundle' }
+          $files = @($entry[0].files)
+          $installed = @(Get-ChildItem -LiteralPath $bundle -Recurse -File)
+          if ($files.Count -eq 0 -or $files.Count -ne $installed.Count) { throw 'Installed file count mismatch' }
+          foreach ($f in $files) {
+            $prefix = 'VST3/LIBERTY VOCAL STUDIO.vst3/'
+            if (!$f.path.StartsWith($prefix) -or $f.path.Contains('..')) { throw 'Invalid manifest path' }
+            $path = Join-Path $bundle $f.path.Substring($prefix.Length)
+            if ((Get-Item -LiteralPath $path).Length -ne $f.bytes -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $f.sha256) { throw "Installed file mismatch: $path" }
+          }
+          Write-Host "PASS: exact frozen VST3 installed ($($files.Count) files)"
+          $uninstallDir = Join-Path $env:ProgramData 'Liberty Music Software\Vocal Studio\Uninstall'
+          $uninstaller = @(Get-ChildItem -LiteralPath $uninstallDir -Filter 'unins*.exe' -File)
+          if ($uninstaller.Count -ne 1) { throw 'Uninstaller not found or ambiguous' }
+          $p = Start-Process -FilePath $uninstaller[0].FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Uninstallation failed: $($p.ExitCode)" }
+          if (Test-Path -LiteralPath $bundle) { throw 'Plugin bundle remains after uninstall' }
+          Write-Host 'PASS: unsigned v1.0.2 installer and uninstaller verified on ephemeral Windows runner.'

@@ -1,4 +1,4 @@
-name: Vocal Studio package frozen v1.0.0
+name: Vocal Studio unsigned v1.0.2 QA installers
 on:
   push:
     branches: [main]
@@ -25,26 +25,26 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Download frozen validated binaries
+      - name: Download exact v1.0.2 artifacts from source build 130
         uses: actions/download-artifact@v4
         with:
           name: Liberty-Vocal-Studio-${{ matrix.name }}
-          run-id: 49086299171
+          run-id: 49235165933
           github-token: ${{ github.token }}
           path: frozen
       - name: Verify and stage frozen binaries
         run: python packaging/verify_frozen.py --root frozen --platform "${{ matrix.name }}" --stage stage
-      - name: Build unsigned macOS installer
+      - name: Build unsigned macOS qualification installer
         if: runner.os == 'macOS'
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p dist
-          pkgbuild --root stage --identifier com.libertymusicsoftware.vocalstudio.pkg --version 1.0.0 --install-location / "dist/Liberty-Vocal-Studio-1.0.0-macOS-arm64.pkg"
-          pkgutil --expand-full "dist/Liberty-Vocal-Studio-1.0.0-macOS-arm64.pkg" "$RUNNER_TEMP/lvs-expanded"
+          pkgbuild --root stage --identifier com.libertymusicsoftware.vocalstudio.pkg --version 1.0.2 --install-location / "dist/Liberty-Vocal-Studio-1.0.2-macOS-arm64.pkg"
+          pkgutil --expand-full "dist/Liberty-Vocal-Studio-1.0.2-macOS-arm64.pkg" "$RUNNER_TEMP/lvs-expanded"
           test -d "$RUNNER_TEMP/lvs-expanded/Payload/Library/Audio/Plug-Ins/Components/LIBERTY VOCAL STUDIO.component"
           test -d "$RUNNER_TEMP/lvs-expanded/Payload/Library/Audio/Plug-Ins/VST3/LIBERTY VOCAL STUDIO.vst3"
-      - name: Build unsigned Windows installer
+      - name: Build unsigned Windows qualification installer
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -58,7 +58,7 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           & $iscc "packaging/windows/LibertyVocalStudio.iss"
           if ($LASTEXITCODE -ne 0) { throw "Installer compilation failed" }
-          if (!(Test-Path "dist/Liberty-Vocal-Studio-1.0.0-Windows-x64.exe")) { throw "Missing installer" }
+          if (!(Test-Path "dist/Liberty-Vocal-Studio-1.0.2-Windows-x64.exe")) { throw "Missing installer" }
       - name: Hash installer and retain source manifest
         shell: bash
         run: |
@@ -66,6 +66,6 @@ jobs:
           python -c 'import pathlib,hashlib; p=pathlib.Path("dist"); files=sorted(x for x in p.iterdir() if x.suffix in (".exe",".pkg")); assert len(files)==1; (p/"SHA256SUMS.txt").write_text("".join(hashlib.sha256(x.read_bytes()).hexdigest()+"  "+x.name+"\n" for x in files),encoding="utf-8")'
       - uses: actions/upload-artifact@v4
         with:
-          name: Liberty-Vocal-Studio-1.0.0-unsigned-installer-${{ matrix.name }}
+          name: Liberty-Vocal-Studio-1.0.2-QA-Installer-${{ matrix.name }}
           path: dist/
           if-no-files-found: error

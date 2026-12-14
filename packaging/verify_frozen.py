@@ -1,4 +1,4 @@
-"""Verify the frozen CI inputs, then stage installer payloads without rebuilding."""
+"""Verify the frozen v1.0.2 CI inputs, then stage installer payloads without rebuilding."""
 import argparse
 import hashlib
 import json
@@ -6,9 +6,9 @@ import pathlib
 import shutil
 import stat
 
-SOURCE_RUN = "49086299171"
-SOURCE_COMMIT = "c5fdf44efcf896a11f3995f89a7d1a6ed0475598"
-VERSION = "1.0.0"
+SOURCE_RUN = "49235165933"
+SOURCE_COMMIT = "86503936adfd41e395fda380ba51e4b8d52076cc"
+VERSION = "1.0.2"
 NAME = "LIBERTY VOCAL STUDIO"
 
 def require(ok, message):
