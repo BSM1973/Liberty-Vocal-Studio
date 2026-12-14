@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/package-release.yml'
+      - '.github/workflows/qualify-qa-installers.yml'
       - 'packaging/**'
   workflow_dispatch:
 permissions:

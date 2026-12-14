@@ -47,9 +47,29 @@ jobs:
             test -d "$bundle"
             diff -qr "$RUNNER_TEMP/lvs-qa-expanded/Payload$bundle" "$bundle"
           done
-          sudo /usr/bin/codesign --force --deep --sign - "$au"
+          # Match the source-build AU check: ad-hoc sign the temporary installed copy.
+          sudo /usr/bin/codesign --force --sign - "$au"
+          /usr/bin/codesign --verify --strict --verbose=2 "$au"
+          # Wait for the Audio Unit registrar to discover the installed component.
           /usr/bin/killall -u "$(id -un)" AudioComponentRegistrar 2>/dev/null || true
+          listing="$RUNNER_TEMP/lvs-au-components.txt"
+          discovered=0
+          for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            if /usr/bin/auval -a > "$listing" 2>&1 && awk -v t="aumf" -v s="Lvst" -v m="Lbms" '$1==t && $2==s && $3==m {found=1} END {exit !found}' "$listing"; then
+              echo "Audio Unit discovered on attempt $attempt"
+              discovered=1
+              break
+            fi
+            echo "Audio Unit not yet listed (attempt $attempt/12)"
+            sleep 5
+          done
+          if [ "$discovered" -ne 1 ]; then
+            cat "$listing"
+            echo "Audio Unit was not registered after the bounded wait." >&2
+            exit 1
+          fi
           /usr/bin/auval -v aumf Lvst Lbms > "$RUNNER_TEMP/lvs-auval.txt" 2>&1
+          cat "$RUNNER_TEMP/lvs-auval.txt"
           grep -Fq 'AU VALIDATION SUCCEEDED' "$RUNNER_TEMP/lvs-auval.txt"
           sudo rm -rf "$au" "$vst"
           sudo pkgutil --forget com.libertymusicsoftware.vocalstudio.pkg
