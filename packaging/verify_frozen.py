@@ -1,4 +1,4 @@
-"""Verify the frozen v1.0.2 CI inputs, then stage installer payloads without rebuilding."""
+"""Verify and stage frozen v1.0.2 artifacts from source build 138 without rebuilding."""
 import argparse
 import hashlib
 import json
@@ -6,8 +6,8 @@ import pathlib
 import shutil
 import stat
 
-SOURCE_RUN = "49258943706"
-SOURCE_COMMIT = "572212ebda3760010bf62d2f0b9f100dcbfedc6e"
+SOURCE_RUN = "49274260214"
+SOURCE_COMMIT = "9dd923225d79d252c5d455be02f05577a5831175"
 VERSION = "1.0.2"
 NAME = "LIBERTY VOCAL STUDIO"
 

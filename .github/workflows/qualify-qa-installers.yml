@@ -33,8 +33,8 @@ jobs:
           python3 - <<'PY'
           import json
           m=json.load(open("delivery/source-manifest.json",encoding="utf-8"))
-          assert m["version"]=="1.0.2" and m["commit"]=="572212ebda3760010bf62d2f0b9f100dcbfedc6e"
-          assert m["run_id"]=="49258943706" and m["platform"]=="macOS-arm64"
+          assert m["version"]=="1.0.2" and m["commit"]=="9dd923225d79d252c5d455be02f05577a5831175"
+          assert m["run_id"]=="49274260214" and m["platform"]=="macOS-arm64"
           PY
           au="/Library/Audio/Plug-Ins/Components/LIBERTY VOCAL STUDIO.component"
           vst="/Library/Audio/Plug-Ins/VST3/LIBERTY VOCAL STUDIO.vst3"
@@ -103,7 +103,7 @@ jobs:
           $expected = ((Get-Content 'delivery/SHA256SUMS.txt' -Raw).Trim() -split '\s+')[0]
           if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $expected) { throw 'Installer hash mismatch' }
           $manifest = Get-Content 'delivery/source-manifest.json' -Raw | ConvertFrom-Json
-          if ($manifest.commit -ne '572212ebda3760010bf62d2f0b9f100dcbfedc6e' -or $manifest.run_id -ne '49258943706' -or $manifest.version -ne '1.0.2' -or $manifest.platform -ne 'Windows-x64') { throw 'Wrong source manifest' }
+          if ($manifest.commit -ne '9dd923225d79d252c5d455be02f05577a5831175' -or $manifest.run_id -ne '49274260214' -or $manifest.version -ne '1.0.2' -or $manifest.platform -ne 'Windows-x64') { throw 'Wrong source manifest' }
           $bundle = Join-Path $env:CommonProgramFiles 'VST3\LIBERTY VOCAL STUDIO.vst3'
           if (Test-Path -LiteralPath $bundle) { throw 'Unexpected pre-existing plugin' }
           $p = Start-Process -FilePath $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait -PassThru
