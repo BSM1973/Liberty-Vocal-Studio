@@ -1,10 +1,10 @@
 #pragma once
 #include <array>
 namespace liberty::presets {
-// v1.0.1: individually measured output trims, after the optional level match.
-// Native macOS and Windows run 49132312338, median of nine low-level renders.
-// Target +0.25 dB relative to dry; the existing sample peak guard stays active.
-// Jazz Warm has additionally changed voicing; all chains require remeasurement.
+// v1.0.2: refreshed from source build 130 on macOS and Windows.
+// Median of nine low-level renders per chain with level match enabled
+// (44.1/48/96 kHz, three harmonic test signals); target +0.25 dB vs dry.
+// Real vocal audition and host qualification remain in docs/qa/1.0.2.md.
 inline constexpr std::array<float,200> factoryOutputCorrectionDb{{
 0.2f /* LVS-1-1 */,
 -0.6f /* LVS-1-2 */,
@@ -148,7 +148,7 @@ inline constexpr std::array<float,200> factoryOutputCorrectionDb{{
 -1.2f /* LVS-9-10 */,
 -1.1f /* LVS-10-1 */,
 -2.3f /* LVS-10-2 */,
--2.1f /* LVS-10-3 */,
+-1.2f /* LVS-10-3 */,
 -0.5f /* LVS-10-4 */,
 -1.1f /* LVS-10-5 */,
 -1.3f /* LVS-10-6 */,
