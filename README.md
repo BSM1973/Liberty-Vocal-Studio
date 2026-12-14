@@ -8,7 +8,7 @@ Liberty Music Software — vocal multi-effects processor with 200 factory vocal 
 - Record mode reports zero plugin latency and provides pitch analysis and MIDI monitoring. Studio mode enables pitch correction, optional adaptive formants and reports 25 ms at 48 kHz.
 - Processing mode and formant changes are applied live without requiring the host to reinitialize the plug-in. Host latency is updated on the message thread; the audio thread applies the change at a block boundary.
 - MIDI-directed correction supports the shifter's full octave range. MIDI must be routed to the plug-in by the host.
-- The latest full source build (run 138) passed all 57 tests on Windows and macOS, with Apple Audio Unit validation on macOS. Build 133 measured Jazz Warm at +0.227 dB against the +0.25 dB low-level calibration target. The French navigation label is shortened to “Égaliseur” so it remains fully visible at 75% scale.
+- Full source build [143](https://github.com/BSM1973/Liberty-Vocal-Studio/actions/runs/49301381244) on commit `9b1e4521ea6527771765dfce5a97fa9231a59647` passed all 57 tests on Windows and macOS; Apple Audio Unit validation passed on macOS. Native French captures at 900 and 1200 px on both platforms show Settings reporting Studio and 1200 samples / 25 ms at 48 kHz. Build 133 measured Jazz Warm at +0.227 dB against the +0.25 dB low-level calibration target. “Égaliseur” remains fully visible at 75% scale.
 
 ## Build and verification
 
@@ -16,4 +16,4 @@ Configure CMake with JUCE 8.0.6 and build Release; run CTest. GitHub Actions per
 
 ## Qualification status
 
-The v1.0.2 source build is green. The unsigned QA packages from source build 138 were built in [run 49287926420](https://github.com/BSM1973/Liberty-Vocal-Studio/actions/runs/49287926420) and passed installation/removal qualification on both platforms in [run 49288004222](https://github.com/BSM1973/Liberty-Vocal-Studio/actions/runs/49288004222). They remain unsigned, not notarized, and for manual host testing only. Real DAW mode switching, MIDI routing, host latency compensation and vocal listening remain pending. Earlier signed installer qualification applies to v1.0.0 only and does not qualify v1.0.2. Windows EXE signing and macOS Intel delivery are not included. No commercial publication is implied.
+The v1.0.2 source build 143 is green. The unsigned QA packaging and installer qualification workflows are pinned to build 143; their results are pending. The packages are unsigned and not notarized, and are for manual host testing only. Real DAW mode switching, MIDI routing, host latency compensation and vocal listening remain pending. Earlier signed installer qualification applies to v1.0.0 only and does not qualify v1.0.2. Windows EXE signing and macOS Intel delivery are not included. No commercial publication is implied.
