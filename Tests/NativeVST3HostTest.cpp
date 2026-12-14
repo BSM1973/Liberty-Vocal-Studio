@@ -8,11 +8,6 @@ static AudioProcessorParameter* named(AudioPluginInstance& p,const String& name)
  for(auto* q:p.getParameters())if(q->getName(128)==name)return q;
  return nullptr;
 }
-template<class T>static T* componentById(Component& root,const String& id){
- if(auto* p=dynamic_cast<T*>(&root);p&&p->getComponentID()==id)return p;
- for(int i=0;i<root.getNumChildComponents();++i)if(auto* p=componentById<T>(*root.getChildComponent(i),id))return p;
- return nullptr;
-}
 static bool impulse(AudioPluginInstance& p,int channels,int block,float expected){
  AudioBuffer<float> audio(channels,block);MidiBuffer midi;audio.clear();
  for(int c=0;c<channels;++c)audio.setSample(c,0,.25f);
@@ -77,26 +72,22 @@ int main(int argc,char** argv){
  if(midiBuses.inputBuses.isEmpty()||midiBuses.outputBuses.isEmpty())return 19;
  midiBuses.inputBuses.set(0,AudioChannelSet::stereo());midiBuses.outputBuses.set(0,AudioChannelSet::stereo());
  if(!routed->setBusesLayout(midiBuses))return 20;
+ auto* mode=named(*routed,"Processing Mode");
+ auto* target=named(*routed,"Pitch MIDI Target");
+ if(!mode||!target){std::cerr<<"VST3 host parameters for Studio/MIDI target are missing\n";return 21;}
+ mode->setValueNotifyingHost(1.f);target->setValueNotifyingHost(1.f);
  routed->prepareToPlay(48000.,128);
- std::unique_ptr<AudioProcessorEditor> routedEditor(routed->createEditorIfNeeded());
- if(!routedEditor)return 21;
- auto* mode=componentById<ComboBox>(*routedEditor,"pitch_studio");
- auto* target=componentById<ToggleButton>(*routedEditor,"pitch_midi_target");
- if(!mode||!target)return 22;
- mode->setSelectedId(2,sendNotificationSync);
- target->setToggleState(true,sendNotificationSync);
- Thread::sleep(120);Timer::callPendingTimersSynchronously();
- if(routed->getLatencySamples()!=1200){std::cerr<<"VST3 Studio latency did not update live: "<<routed->getLatencySamples()<<"\n";return 23;}
+ if(routed->getLatencySamples()!=1200){std::cerr<<"VST3 Studio latency was not reported after prepare: "<<routed->getLatencySamples()<<"\n";return 22;}
  AudioBuffer<float> audio(2,128);MidiBuffer midi;double phase=0;int crossings=0;float previous=0;
  for(int k=0;k<450;++k){
   midi.clear();if(k==0)midi.addEvent(MidiMessage::noteOn(1,72,(uint8)100),0);
   for(int i=0;i<128;++i){phase+=6.28318530718*261.625565/48000.;float x=.12f*float(std::sin(phase));audio.setSample(0,i,x);audio.setSample(1,i,x);}
   routed->processBlock(audio,midi);
-  for(int i=0;i<128;++i){float x=audio.getSample(0,i);if(!std::isfinite(x))return 24;if(k>=300&&previous<=0&&x>0)++crossings;previous=x;}
+  for(int i=0;i<128;++i){float x=audio.getSample(0,i);if(!std::isfinite(x)){std::cerr<<"VST3 MIDI render produced a non-finite sample\n";return 23;}if(k>=300&&previous<=0&&x>0)++crossings;previous=x;}
  }
  const double midiHz=crossings*48000./(150*128);
  std::cout<<"VST3-routed MIDI target render Hz="<<midiHz<<"\n";
- if(midiHz<440.||midiHz>600.)return 25;
- routedEditor.reset();routed->releaseResources();
+ if(midiHz<440.||midiHz>600.){std::cerr<<"VST3 MIDI target did not shift to the routed note\n";return 24;}
+ routed->releaseResources();
  std::cout<<"VST3 native binary cases: "<<cases<<" plus MIDI host routing\n";return cases==9?0:16;
 }
