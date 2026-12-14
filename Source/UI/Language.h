@@ -9,7 +9,7 @@ inline juce::String translated(const juce::String& s,bool french){
   {"Home",u8"Accueil"},
   {"Presets",u8"Presets"},
   {"FX Rack",u8"Rack d'effets"},
-  {"Vocal EQ",u8"\u00c9galiseur vocal"},
+  {"Vocal EQ",u8"\u00c9galiseur"},
   {"Space & Width",u8"Espace et largeur"},
   {"Settings",u8"R\u00e9glages"},
   {"Vocal Pitch",u8"Justesse vocale"},
