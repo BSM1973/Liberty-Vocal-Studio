@@ -74,8 +74,9 @@ int main(int argc,char** argv){
  if(!routed->setBusesLayout(midiBuses))return 20;
  auto* mode=named(*routed,"Processing Mode");
  auto* target=named(*routed,"Pitch MIDI Target");
- if(!mode||!target){std::cerr<<"VST3 host parameters for Studio/MIDI target are missing\n";return 21;}
- mode->setValueNotifyingHost(1.f);target->setValueNotifyingHost(1.f);
+ auto* amount=named(*routed,"Pitch Amount %");
+ if(!mode||!target||!amount){std::cerr<<"VST3 host parameters for Studio/MIDI target/amount are missing\n";return 21;}
+ mode->setValueNotifyingHost(1.f);target->setValueNotifyingHost(1.f);amount->setValueNotifyingHost(1.f);
  routed->prepareToPlay(48000.,128);
  if(routed->getLatencySamples()!=1200){std::cerr<<"VST3 Studio latency was not reported after prepare: "<<routed->getLatencySamples()<<"\n";return 22;}
  AudioBuffer<float> audio(2,128);MidiBuffer midi;double phase=0;int crossings=0;float previous=0;
@@ -87,7 +88,7 @@ int main(int argc,char** argv){
  }
  const double midiHz=crossings*48000./(150*128);
  std::cout<<"VST3-routed MIDI target render Hz="<<midiHz<<"\n";
- if(midiHz<440.||midiHz>600.){std::cerr<<"VST3 MIDI target did not shift to the routed note\n";return 24;}
+ if(midiHz<500.||midiHz>540.){std::cerr<<"VST3 MIDI target did not reach the routed note at 100% amount\n";return 24;}
  routed->releaseResources();
  std::cout<<"VST3 native binary cases: "<<cases<<" plus MIDI host routing\n";return cases==9?0:16;
 }
